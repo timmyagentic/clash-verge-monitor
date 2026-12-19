@@ -7,6 +7,7 @@ from pathlib import Path
 from typing import Callable
 
 from .accounting import validate_raw_days
+from .monitor import validate_polling
 
 
 DEFAULT_LABEL = "com.timmy.clash-verge-monitor"
@@ -42,6 +43,7 @@ def build_launchd_plist(
     raw_budget_mib: int | None = None,
     raw_days: int | None = None,
 ) -> bytes:
+    validate_polling(interval, max_backoff)
     arguments = [
         python,
         "-m",

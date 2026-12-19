@@ -5,6 +5,9 @@ from datetime import datetime
 import hashlib
 from typing import Any
 
+from .accounting import CRITICAL_RESERVE, DEFAULT_RAW_BUDGET, DETAIL_RESERVE
+from .client import MAX_RESPONSE_BYTES
+from .monitor import MIN_INTERVAL
 from .audit import POLICY_VERSION, audit_traffic, build_evidence, find_case
 from .contracts import envelope, warning_item
 from .explore import explore
@@ -27,7 +30,10 @@ def capabilities() -> dict[str, Any]:
             "policy_version": POLICY_VERSION,
             "groupings": ["process", "host", "route", "hour", "minute", "connection", "rule", "chain", "path", "attribution"],
             "sorts": ["total", "upload", "download", "time"],
-            "limits": {"explore_max_rows": 1000, "max_range_days": 367},
+            "limits": {"explore_max_rows": 1000, "max_range_days": 367,
+                       "min_interval_seconds": MIN_INTERVAL, "max_controller_response_bytes": MAX_RESPONSE_BYTES,
+                       "default_raw_budget_bytes": DEFAULT_RAW_BUDGET,
+                       "detail_reserve_bytes": DETAIL_RESERVE, "critical_reserve_bytes": CRITICAL_RESERVE},
             "coverage_states": ["complete", "partial", "unknown"],
             "data_states": ["unobserved", "indeterminate_zero", "observed_zero", "observed_nonzero"],
             "http_endpoints": ["/api/capabilities", "/api/accounting", "/api/explore", "/api/audit", "/api/evidence"],

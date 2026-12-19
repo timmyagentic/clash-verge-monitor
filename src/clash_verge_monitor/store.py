@@ -11,7 +11,14 @@ from typing import Any, Iterable
 from .accounting import (
     accounting as accounting_report,
     check_compact_space,
-    detail_allowed,
+    DEFAULT_RAW_BUDGET,
+    DETAIL_RESERVE,
+    CRITICAL_RESERVE,
+    StoragePaused,
+    allocation,
+    available_space,
+    record_accounting,
+    storage_reason,
     validate_raw_days,
 )
 from .models import TrafficDelta
@@ -29,7 +36,7 @@ class LedgerStore(TelemetryStore):
                  raw_budget_bytes: int | None = None) -> None:
         if raw_budget_bytes is not None and raw_budget_bytes <= 0:
             raise ValueError("Raw storage budget must be positive")
-        self.raw_budget_bytes = raw_budget_bytes
+        self.raw_budget_bytes = raw_budget_bytes or DEFAULT_RAW_BUDGET
         self.path = Path(path).expanduser()
         self.read_only = read_only
         if read_only:
@@ -38,6 +45,7 @@ class LedgerStore(TelemetryStore):
         else:
             if self.path.parent:
                 self.path.parent.mkdir(parents=True, exist_ok=True)
+            self.check_sampling_space()
             if self.path.exists():
                 with closing(self.connect()) as c:
                     if c.execute('PRAGMA user_version').fetchone()[0] > SCHEMA_VERSION:
@@ -124,9 +132,18 @@ class LedgerStore(TelemetryStore):
             with connection:
                 self._record_rows(connection, rows)
 
+    def check_sampling_space(self) -> int:
+        available = available_space(self.path.resolve().parent)
+        if available is None or available < CRITICAL_RESERVE:
+            raise StoragePaused("Ledger volume space unknown or below critical reserve")
+        return available
+
     def _record_rows(self, connection, rows):
-        if detail_allowed(connection, rows, self.raw_budget_bytes):
-            self._record_detail(connection, rows)
+        available = self.check_sampling_space()
+        if not rows:
+            return
+        # Start the outer transaction with the rollups. A failed detail
+        # reservation can then be rolled back without losing those totals.
         for delta in rows:
             ts = delta.ts.isoformat()
             connection.execute(
@@ -165,6 +182,21 @@ class LedgerStore(TelemetryStore):
                 download_bytes=download_bytes+excluded.download_bytes""",
                 (ts[:13], delta.process, delta.host, route_kind(delta.chains),
                  delta.upload_bytes, delta.download_bytes))
+
+        allocated, free = allocation(connection)
+        reason = storage_reason(available, allocated - free, self.raw_budget_bytes)
+        if reason is None:
+            connection.execute("SAVEPOINT raw_batch")
+            self._record_detail(connection, rows)
+            allocated, free = allocation(connection)
+            if allocated - free > self.raw_budget_bytes:
+                reason = "raw_budget"
+            elif self.check_sampling_space() < DETAIL_RESERVE:
+                reason = "low_disk"
+            if reason:
+                connection.execute("ROLLBACK TO raw_batch")
+            connection.execute("RELEASE raw_batch")
+        record_accounting(connection, rows, self.raw_budget_bytes, reason)
 
     def _record_detail(self, connection, rows):
         # Additive v2 extension, created only when there is configuration evidence.

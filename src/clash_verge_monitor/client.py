@@ -5,12 +5,35 @@ import json
 import socket
 import os
 import tempfile
+from contextlib import closing
 from pathlib import Path
 from dataclasses import dataclass
 from typing import Any, Callable
 from urllib.parse import urlparse
 
 from .models import ConnectionSnapshot, ProcessLookup
+
+
+MAX_RESPONSE_BYTES = 8 * 1024**2
+
+
+class ControllerResponseError(ValueError):
+    """A complete, bounded snapshot could not be obtained."""
+
+
+def read_response(response: http.client.HTTPResponse) -> bytes:
+    if response.status >= 400:
+        raise RuntimeError(f"Mihomo API returned HTTP {response.status}")
+    # HTTPResponse.length is the remaining Content-Length, or None for chunks.
+    expected = response.length
+    if expected is not None and expected > MAX_RESPONSE_BYTES:
+        raise ControllerResponseError("Controller response exceeds size limit")
+    payload = response.read(MAX_RESPONSE_BYTES + 1)
+    if len(payload) > MAX_RESPONSE_BYTES:
+        raise ControllerResponseError("Controller response exceeds size limit")
+    if expected is not None and len(payload) != expected:
+        raise ControllerResponseError("Incomplete controller response")
+    return payload
 
 
 DEFAULT_UNIX_SOCKET = "/tmp/verge/verge-mihomo.sock"
@@ -121,15 +144,7 @@ class MihomoClient:
 
     def _get_unix(self, path: str, headers: dict[str, str]) -> Any:
         connection = UnixHTTPConnection(self.resolved_controller, timeout=self.config.timeout)
-        try:
-            connection.request("GET", path, headers=headers)
-            response = connection.getresponse()
-            payload = response.read()
-        finally:
-            connection.close()
-        if response.status >= 400:
-            raise RuntimeError(f"Mihomo API returned HTTP {response.status} for {path}")
-        return json.loads(payload.decode("utf-8"))
+        return self._request(connection, path, headers)
 
     def _get_http(self, path: str, headers: dict[str, str]) -> Any:
         parsed = urlparse(self.config.controller)
@@ -140,14 +155,14 @@ class MihomoClient:
         request_path = f"{base_path}{path}" if base_path else path
 
         connection = connection_cls(host, port=port, timeout=self.config.timeout)
-        try:
-            connection.request("GET", request_path, headers=headers)
-            response = connection.getresponse()
-            payload = response.read()
-        finally:
-            connection.close()
-        if response.status >= 400:
-            raise RuntimeError(f"Mihomo API returned HTTP {response.status} for {path}")
+        return self._request(connection, request_path, headers)
+
+    @staticmethod
+    def _request(connection: http.client.HTTPConnection, path: str, headers: dict[str, str]) -> Any:
+        with closing(connection):
+            connection.request("GET", path, headers=headers)
+            with closing(connection.getresponse()) as response:
+                payload = read_response(response)
         return json.loads(payload.decode("utf-8"))
 
     def version(self) -> Any:

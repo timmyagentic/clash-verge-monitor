@@ -25,7 +25,19 @@ verified downloads, existing installations, Skill setup and background acceptanc
 
 ## Current release
 
-**v0.3.5 automatically rotates raw connection detail.** Before starting the
+**v0.3.6 protects sampling resources.** Allow at least one second between
+samples. A controller response over 8 MiB is a failed sample. No partial
+snapshot becomes a new baseline.
+
+The default detail budget is 4 GiB of used database pages. Set
+`--raw-budget-mib N` to override it. When the budget is reached or the ledger
+volume has less than 4 GiB free, new traffic contributes to rollups only.
+Below 1 GiB free, or when available space cannot be read, the sampler pauses
+and rechecks space locally. It starts a fresh baseline after recovery.
+Rollups and SQLite overhead can grow beyond the detail budget.
+See **采集与存储** for omitted detail and the current storage state.
+
+**Raw connection detail rotates automatically.** Before starting the
 sampler, back up any older detail you need. It keeps today and the previous 14
 local calendar days by default. [Choose a different window](#raw-history)
 with `--raw-days`. Daily and hourly totals remain available indefinitely.
@@ -34,7 +46,7 @@ with `--raw-days`. Daily and hourly totals remain available indefinitely.
 
 Use the **采集与存储** view or `accounting --start YYYY-MM-DD --end YYYY-MM-DD`
 to reconcile byte counters, process evidence and disk use. See the
-[reliability guide](docs/reliability.md) for retention, backups and the optional
+[reliability guide](docs/reliability.md) for retention, backups and the default
 raw-detail budget.
 
 In a source checkout, pass `run --profile /absolute/path/to/profile.json` to capture optional local dialer context. YAML profiles require PyYAML in the sampler interpreter. Choose the active file corresponding to the monitored controller. Only explicit static proxy names and dialer relationships are used. The profile cannot establish which hops an existing socket actually used. The default sampler remains independent of profile files.
@@ -80,7 +92,7 @@ last recorded policy and offers a read-only estimate.
 
 ## Release status
 
-The stable release is [`v0.3.5`](https://github.com/timmyagentic/clash-verge-monitor/releases/tag/v0.3.5).
+The stable release is [`v0.3.6`](https://github.com/timmyagentic/clash-verge-monitor/releases/tag/v0.3.6).
 GitHub Release provides the wheel, source archive and SHA-256 checksums.
 Upgrades reuse the existing database path and service identity.
 [CI](https://github.com/timmyagentic/clash-verge-monitor/actions/workflows/ci.yml)
