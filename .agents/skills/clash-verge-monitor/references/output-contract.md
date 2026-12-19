@@ -37,7 +37,7 @@ Each case includes a deterministic `case_id`, `code`, `severity`, `confidence`, 
 
 Treat byte fields as integers. Do not parse human-formatted sizes. Treat `warnings` and `limitations` as part of the result, not optional prose.
 
-Policy version 3 separates traffic anomalies from attribution coverage. An
+Policy version 4 separates traffic anomalies from attribution coverage. An
 `unknown_process_ratio` case may be present as a coverage diagnostic, but it
 does not by itself change `data.verdict` to `anomalies_detected`.
 
@@ -134,3 +134,15 @@ HTTP methods remain 501 but have a JSON error envelope. Core CLI equivalents use
 exit 4, 3, 1 respectively. Stable error codes include `database_missing`,
 `invalid_request`, `case_not_found`, `resource_unavailable`, `invalid_database`,
 `operation_failed`. Clients should branch on code, not exception type/message.
+
+## Retained path detail
+
+The `path` grouping adds `observed_chain` (Mihomo order), `configured_path` (first hop to exit, nullable) and `topology_revision` (digest of node names and dialer relationships, nullable). Configuration context describes the sample time only. The `attribution` grouping adds `process`, `host`, `network` and `connection_type`. Both use raw evidence, exact filters and normal coverage limits.
+
+## Accounting
+
+The read-only `accounting` command and `/api/accounting?start=YYYY-MM-DD&end=YYYY-MM-DD` compare all routes. `recorded_bytes = known_bytes + unknown_bytes`. The signed `meter.difference_bytes` is null without comparable intervals. `source_bytes` reports method totals for new records only. Older records contribute to `source_not_recorded_bytes`. `summary_only_bytes` counts traffic intentionally recorded without detail under a storage budget. The storage section describes current space and the last written budget, regardless of the query range. `--breakdown` requests a CLI-only scan of indexed table sizes, which may report unsupported.
+
+### Passive health
+
+Default `health` uses local heartbeat, database and launchd evidence only. An unchecked controller reports `checked=false`, `reachable=null` and `target=null`; `attribution_ready=null` means no live assessment. A healthy local sampler does not prove end-to-end availability. The explicit `health --check-controller` uses only /version and /connections. `--no-controller-check` remains accepted. The Skill passes the negative flag to older installed runtimes by default.

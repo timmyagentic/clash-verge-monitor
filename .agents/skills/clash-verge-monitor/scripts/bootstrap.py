@@ -47,6 +47,7 @@ def build_parser() -> argparse.ArgumentParser:
     install.add_argument("--database", default=None, help="Existing database to adopt without moving")
     install.add_argument("--controller", default=DEFAULT_CONTROLLER)
     install.add_argument("--secret-file", default=None)
+    install.add_argument("--raw-budget-mib", type=int, help="Preserve the previous raw detail budget unless specified; 0 removes it")
     install.add_argument("--interval", type=float, default=1.0)
     install.add_argument("--max-backoff", type=float, default=30.0)
     install.add_argument("--host", default="127.0.0.1")
@@ -418,6 +419,12 @@ def command_install(args: argparse.Namespace) -> int:
         launch_agents_dir = absolute(args.launch_agents_dir)
         SAMPLER_LABEL, WEB_LABEL = service_labels(app_root, launch_agents_dir)
         version = read_version(source)
+        budget = args.raw_budget_mib
+        if budget is None:
+            budget = (load_manifest(app_root) or {}).get("raw_budget_mib")
+        if budget is not None and (type(budget) is not int or budget < 0):
+            raise ValueError("Invalid raw budget")
+        budget = budget or None
         runtime_root = app_root / "runtime" / f"{version}-{runtime_digest(source)}"
         runtime_python = runtime_root / "venv" / "bin" / "python"
         if args.database:
@@ -440,6 +447,7 @@ def command_install(args: argparse.Namespace) -> int:
             "sampler_plist": str(sampler_plist),
             "web_plist": str(web_plist),
             "load_services": args.load,
+            "raw_budget_mib": budget,
             "secret_file": str(secret_file) if secret_file else None,
         }
         if args.dry_run:
@@ -483,6 +491,8 @@ def command_install(args: argparse.Namespace) -> int:
             "--controller",
             args.controller,
         ]
+        if budget:
+            sampler_arguments.extend(["--raw-budget-mib", str(budget)])
         if secret_file:
             sampler_arguments.extend(["--secret-file", str(secret_file)])
         web_arguments = [
@@ -533,6 +543,7 @@ def command_install(args: argparse.Namespace) -> int:
             "controller": args.controller,
             "interval_seconds": args.interval,
             "max_backoff_seconds": args.max_backoff,
+            "raw_budget_mib": budget,
             "dashboard": f"http://{args.host}:{args.port}/",
             "sampler_plist": str(sampler_plist),
             "web_plist": str(web_plist),

@@ -36,6 +36,8 @@ def detect_anomalies(
     total = store.daily_total(date)["total_bytes"]
 
     for row in processes:
+        if row["process"] == "unknown":
+            continue
         total_bytes = int(row["total_bytes"])
         if total_bytes >= byte_threshold:
             anomalies.append(
@@ -83,6 +85,8 @@ def detect_anomalies(
     }
     for row in processes:
         process = str(row["process"])
+        if process == "unknown":
+            continue
         current = int(row["total_bytes"])
         previous = previous_processes.get(process, 0)
         if previous > 0 and current >= byte_threshold and current >= previous * spike_multiplier:

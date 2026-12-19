@@ -90,6 +90,9 @@ class DashboardHTTPTests(unittest.TestCase):
                 self.assertIn("覆盖未知".encode(), body)
                 self.assertIn("frame-ancestors", r.getheader("Content-Security-Policy"))
                 for url, headers, expected in [
+                    ("/?view=accounting&preview=1", {}, 200),
+                    ("/?view=details&by=path", {}, 200),
+                    ("/?view=details&by=attribution", {}, 200),
                     ("/?start=invalid", {}, 400),
                     ("/assets/dashboard.css", {}, 200),
                     ("/assets/dashboard.js", {}, 200),
@@ -109,6 +112,8 @@ class DashboardHTTPTests(unittest.TestCase):
                     self.assertEqual(r.status, expected, url)
                 for url, operation, status in [
                     ('/api/capabilities', 'capabilities', 200),
+                    ('/api/accounting?start=2026-08-01&end=2026-08-02', 'accounting', 200),
+                    ('/api/accounting?start=2026-08-03&end=2026-08-02', 'accounting', 400),
                     ('/api/explore?start=2026-08-22&end=2026-08-22&process=App&offset=1&limit=2', 'explore', 200),
                     ('/api/audit?end=2026-08-22', 'audit', 200),
                     ('/api/evidence?case_id=invalid', 'evidence', 400),

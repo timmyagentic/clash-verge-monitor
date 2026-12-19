@@ -42,24 +42,34 @@ def build_parser() -> argparse.ArgumentParser:
 
     capabilities = commands.add_parser('capabilities', help='Discover the selected runtime capabilities')
     add_runtime_args(capabilities)
+    accounting = commands.add_parser('accounting', help='Inspect attribution, meter and storage evidence')
+    add_runtime_args(accounting)
+    accounting.add_argument('--start', required=True)
+    accounting.add_argument('--end', required=True)
+    accounting.add_argument('--breakdown', action='store_true')
     explore = commands.add_parser('explore', help='Query retained traffic with bounded pagination')
     add_runtime_args(explore)
     explore.add_argument('--start', required=True)
     explore.add_argument('--end', required=True)
-    explore.add_argument('--by', choices=['process','host','route','hour','minute','connection','rule','chain'], default='process')
+    explore.add_argument('--by', choices=['process','host','route','hour','minute','connection','rule','chain','path','attribution'], default='process')
     for name in ['process','host','route']:
         explore.add_argument('--' + name, default='')
     explore.add_argument('--limit', type=int, default=50)
     explore.add_argument('--offset', type=int, default=0)
     explore.add_argument('--sort', choices=['total','upload','download','time'], default='total')
 
-    health = commands.add_parser("health", help="Check installation, sampler, database, and controller")
+    health = commands.add_parser("health", help="Read local health; contact the controller only by explicit request")
     add_runtime_args(health)
     health.add_argument("--controller", default=None)
     health.add_argument("--secret-file", default=None)
     health.add_argument("--service-label", default=None)
     health.add_argument("--max-sample-age", type=float, default=180.0)
-    health.add_argument("--no-controller-check", action="store_true")
+    checks = health.add_mutually_exclusive_group()
+    checks.add_argument("--check-controller", action="store_true",
+                        help="Manually read controller version and active connections once")
+    checks.add_argument("--no-controller-check", action="store_false", dest="check_controller",
+                        help="Use local sampler records only (default)")
+    health.set_defaults(check_controller=False)
     health.add_argument("--no-service-check", action="store_true")
 
     audit = commands.add_parser("audit", help="Audit a recent window")
@@ -152,12 +162,16 @@ def core_arguments(args: argparse.Namespace, database: Path) -> list[str]:
                 str(args.max_sample_age),
             ]
         )
-        if args.secret_file:
+        if args.check_controller and args.secret_file:
             values.extend(["--secret-file", str(Path(args.secret_file).expanduser().resolve())])
-        if args.no_controller_check:
-            values.append("--no-controller-check")
+        # Installed older runtimes contacted the controller unless opted out.
+        values.append("--check-controller" if args.check_controller else "--no-controller-check")
         if args.no_service_check:
             values.append("--no-service-check")
+    elif args.command == 'accounting':
+        values.extend(['--start', args.start, '--end', args.end])
+        if args.breakdown:
+            values.append('--breakdown')
     elif args.command == 'explore':
         for name in ['start','end','by','process','host','route','limit','offset','sort']:
             values += ['--' + name, str(getattr(args, name))]
@@ -210,12 +224,14 @@ def invoke(args: argparse.Namespace) -> int:
     if args.command == 'health' and args.controller is None:
         manifest = load_manifest(Path(args.app_root).expanduser().resolve()) or {}
         args.controller = manifest.get('controller') or DEFAULT_CONTROLLER
-    if args.command in ('explore', 'capabilities'):
+    if args.command in ('explore', 'capabilities', 'accounting'):
         probe = subprocess.run([str(runtime_python), '-m', args.runtime_module, 'capabilities'],
                                capture_output=True, text=True, env=environment, check=False)
         try:
             supported = json.loads(probe.stdout)
             compatible = probe.returncode == 0 and args.command in supported['data']['commands']
+            if args.command == 'explore' and args.by in ('path', 'attribution'):
+                compatible = compatible and args.by in supported['data'].get('groupings', [])
         except (ValueError, KeyError, TypeError):
             compatible = False
         if not compatible:

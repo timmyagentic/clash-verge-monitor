@@ -89,15 +89,14 @@ python3 "$SOURCE/.agents/skills/clash-verge-monitor/scripts/monitor.py" health -
 
 For custom paths, pass `--app-root` and `--launch-agents-dir` to bootstrap status;
 pass `--app-root` and `--database` to the monitor commands.
-Check both sampler and web services, their actual executable/plist paths, runtime
+Do not generate test traffic or run doctor or --check-controller as part of installation. Default health reads local evidence; controller reachability stays unchecked. Check both sampler and web services, their actual executable/plist paths, runtime
 version, original database path, readable schema and `sampling_ready`. Check
 `health.data.status`, warnings and fresh successful sampling heartbeats; a JSON
 `ok: true` by itself is insufficient. An empty new ledger or an idle controller is
 valid, but must not be described as verified historical traffic.
 
 Open the dashboard URL from the installed manifest. Verify its page and
-`/api/capabilities`, and confirm the displayed/query runtime version. Observe a
-normal request through the selected controller and verify new sampled bytes, or
+`/api/capabilities`, and confirm the displayed/query runtime version. Use only naturally occurring traffic to verify new sampled bytes, or
 report idle-heartbeat verification separately when no traffic occurs. Close the
 installation terminal and check the services and fresh heartbeat again. Do not
 claim reboot or sleep/wake verification without performing those checks.

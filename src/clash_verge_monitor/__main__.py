@@ -24,6 +24,7 @@ from .contracts import (
 )
 from .health import inspect_health, summarize_attribution
 from .monitor import Sampler
+from .paths import Profile
 from .locking import writer_lock
 from .process_lookup import capture_process_lookup, lsof_path
 from .reports import export_csv, export_markdown, format_report
@@ -98,7 +99,7 @@ def command_doctor(args: argparse.Namespace) -> int:
         ]
         process_lookup = (
             capture_process_lookup(timeout=min(args.timeout, 2.0))
-            if needs_process_lookup(items)
+            if client.config.local and needs_process_lookup(items)
             else None
         )
         attribution = summarize_attribution(items, process_lookup=process_lookup)
@@ -126,8 +127,11 @@ def command_run(args: argparse.Namespace) -> int:
 
 def _run_locked(args: argparse.Namespace) -> int:
     client = build_client(args)
-    store = LedgerStore(args.database)
+    profile = Profile(Path(args.profile).expanduser()) if args.profile else None
+    budget = args.raw_budget_mib
+    store = LedgerStore(args.database, raw_budget_bytes=None if budget is None else budget * 1024**2)
     sampler = Sampler(
+        profile=profile,
         client=client,
         store=store,
         interval=args.interval,
@@ -218,10 +222,10 @@ def command_health(args: argparse.Namespace) -> int:
     try:
         data, warnings, next_actions = inspect_health(
             args.database,
-            controller_config_from_args(args),
+            controller_config_from_args(args) if args.check_controller else ControllerConfig(),
             service_label=None if args.no_service_check else (args.service_label or installed_service_label()),
             max_sample_age_seconds=args.max_sample_age,
-            check_controller=not args.no_controller_check,
+            check_controller=args.check_controller,
         )
     except Exception as exc:
         return _machine_error(
@@ -234,7 +238,7 @@ def command_health(args: argparse.Namespace) -> int:
         )
     result = envelope("health", data, warnings=warnings, next_actions=next_actions)
     result['query'] = {'max_sample_age_seconds': args.max_sample_age,
-                       'check_controller': not args.no_controller_check,
+                       'check_controller': args.check_controller,
                        'check_service': not args.no_service_check}
     # Health already reports the chosen database and heartbeat, including failures.
     from .agent_api import provenance
@@ -272,7 +276,9 @@ def command_capabilities(args):
 def command_maintenance(args: argparse.Namespace) -> int:
     try:
         store = LedgerStore(args.database, read_only=not args.apply)
-        matching_rows = store.raw_delta_count_before(args.before)
+        from .accounting import retention_impact, storage
+        impact = retention_impact(store, args.before)
+        matching_rows = impact["matching_raw_rows"]
         warnings = []
         next_actions = []
         result: dict[str, int] | None = None
@@ -306,6 +312,7 @@ def command_maintenance(args: argparse.Namespace) -> int:
             "before": args.before,
             "dry_run": not args.apply,
             "matching_raw_rows": matching_rows,
+            "impact": impact, "storage": storage(store),
             "result": result,
         }
     except FileNotFoundError as exc:
@@ -406,6 +413,7 @@ def command_install_service(args: argparse.Namespace) -> int:
         interval=args.interval,
         max_backoff=args.max_backoff,
         secret_file=secret_file,
+        raw_budget_mib=args.raw_budget_mib,
         stdout_path=stdout_path,
         stderr_path=stderr_path,
     )
@@ -476,6 +484,8 @@ def build_parser() -> argparse.ArgumentParser:
     run = subparsers.add_parser("run", help="Poll Mihomo and write byte deltas")
     add_controller_args(run)
     add_database_arg(run)
+    run.add_argument("--raw-budget-mib", type=int, help="Pause new raw detail at this used DB size; preserve rollups")
+    run.add_argument("--profile", help="Optional local Mihomo JSON/YAML for sample-time dialer context")
     run.add_argument("--interval", type=float, default=1.0, help="Poll interval in seconds")
     run.add_argument("--max-backoff", type=float, default=30.0, help="Maximum retry delay")
     run.set_defaults(func=command_run)
@@ -511,13 +521,18 @@ def build_parser() -> argparse.ArgumentParser:
     anomalies.add_argument("--spike-multiplier", type=float, default=3.0)
     anomalies.set_defaults(func=command_anomalies)
 
-    health = subparsers.add_parser("health", help="Print machine-readable runtime health")
+    health = subparsers.add_parser("health", help="Read local sampler and ledger health without contacting the controller by default")
     add_controller_args(health)
     add_database_arg(health)
     add_json_arg(health)
     health.add_argument("--service-label", default=None)
     health.add_argument("--max-sample-age", type=float, default=180.0)
-    health.add_argument("--no-controller-check", action="store_true")
+    checks = health.add_mutually_exclusive_group()
+    checks.add_argument("--check-controller", action="store_true",
+                        help="Manually read controller version and active connections once")
+    checks.add_argument("--no-controller-check", action="store_false", dest="check_controller",
+                        help="Use local sampler records only (default)")
+    health.set_defaults(check_controller=False)
     health.add_argument("--no-service-check", action="store_true")
     health.set_defaults(func=command_health)
 
@@ -582,6 +597,7 @@ def build_parser() -> argparse.ArgumentParser:
     install_service.add_argument("--max-backoff", type=float, default=30.0)
     install_service.add_argument("--label", default=None)
     install_service.add_argument("--plist", default=None, help="LaunchAgent plist path")
+    install_service.add_argument("--raw-budget-mib", type=int, help="Pause new raw rows at a database size threshold")
     install_service.add_argument("--working-directory", default=str(Path.cwd()))
     install_service.add_argument("--stdout", default=None, help="Sampler stdout log path")
     install_service.add_argument("--stderr", default=None, help="Sampler stderr log path")
@@ -597,12 +613,20 @@ def build_parser() -> argparse.ArgumentParser:
     uninstall_service.add_argument("--keep-plist", action="store_true")
     uninstall_service.set_defaults(func=command_uninstall_service)
 
+    accounting_parser = subparsers.add_parser("accounting", help="Compare core, recorded and unknown bytes; inspect storage")
+    add_database_arg(accounting_parser)
+    add_json_arg(accounting_parser)
+    accounting_parser.add_argument("--start", required=True)
+    accounting_parser.add_argument("--end", required=True)
+    accounting_parser.add_argument("--breakdown", action="store_true", help="Explicit SQLite table/index scan (can be slow)")
+    accounting_parser.set_defaults(func=lambda a: command_query(a, "accounting", start=a.start, end=a.end, breakdown=a.breakdown))
+
     explore_parser = subparsers.add_parser('explore',help='Filter and drill down into retained traffic')
     add_database_arg(explore_parser)
     add_json_arg(explore_parser)
     explore_parser.add_argument('--start',required=True)
     explore_parser.add_argument('--end',required=True)
-    explore_parser.add_argument('--by',choices=['process','host','route','hour','minute','connection','rule','chain'],default='process')
+    explore_parser.add_argument('--by',choices=['process','host','route','hour','minute','connection','rule','chain','path','attribution'],default='process')
     for key in ('process','host','route'):
         explore_parser.add_argument('--'+key,default='')
     explore_parser.add_argument('--limit',type=int,default=50)

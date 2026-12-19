@@ -46,7 +46,7 @@ Bootstrap reuses existing legacy installation roots and service identities; if b
 
 ## Audit Traffic
 
-1. Run `health` first and record whether the database is readable, samples are fresh, and the controller is reachable.
+1. Use passive `health` and report database readability and the latest saved heartbeat. Live controller reachability and live process attribution are unverified unless explicitly requested. Never add probes for a routine check, installation, dashboard visit or audit. Only when the user explicitly requests a live controller check, use `health --check-controller` with a supporting runtime. It reads the configured controller once. Never use a node delay endpoint or a third-party test URL.
 2. Run a 7-day audit against a 30-day requested baseline unless the user names another window.
 3. Read `verdict`, `coverage`, `summary`, and cases before drawing a conclusion.
 4. Inspect evidence for the highest-severity relevant case. Do not expand every raw row.
@@ -99,8 +99,8 @@ For installation, return the stable runtime path, adopted database path, both se
 
 Use `--controller auto` for current-user socket discovery; an explicit endpoint stays pinned.
 Health now uses successful sampling heartbeats, including idle polls. Legacy traffic timestamps
-cannot establish coverage. Policy v3 lowers confidence for partial/unknown coverage; do not
-reinterpret v2 case IDs as v3 cases. Re-run audit to obtain the current ID.
+cannot establish coverage. Policy v4 lowers confidence for partial/unknown coverage; do not
+reinterpret v2 or v3 case IDs as v4 cases. Re-run audit to obtain the current ID.
 
 For filtered drill-down use the bundled wrapper:
 
@@ -121,3 +121,9 @@ coverage before calling a total complete.
 requires a new destination; restore, retention, migration and bootstrap rollback default to
 preview. Use the explicit apply/load flags only within the user's authorized maintenance scope.
 See the repository `docs/reliability.md` for the complete upgrade/rollback and measurement limits.
+
+For runtime groupings advertised by capabilities, use `explore --by attribution --process unknown` to identify destination, transport and connection type. Use `explore --by path` to distinguish the reported chain from the optional configured relay sequence at sample time. Never infer ownership from a domain or an actual hop from today's profile. A null configured path means no recorded relay evidence.
+
+## Reconcile and plan storage
+
+If advertised, use `scripts/monitor.py accounting --start YYYY-MM-DD --end YYYY-MM-DD` first. The report covers all routes. Separate unknown owners from unobserved bytes, and report missing meter evidence explicitly. The optional `--breakdown` CLI scan can read the entire file. Do not run it for ordinary health checks. Inspect `maintain --mode compact --before YYYY-MM-DD --dry-run` before maintenance. Text payload estimates do not predict space recovered. Do not apply without explicit permission. An optional `bootstrap.py install --raw-budget-mib N` stops adding connection details once used pages reach the threshold. Daily and hourly rollups continue. An omitted budget inherits the setting; 0 on bootstrap explicitly clears it.

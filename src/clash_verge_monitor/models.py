@@ -41,6 +41,7 @@ class ConnectionSnapshot:
     chains: list[str]
     rule: str
     started_at: datetime | None = None
+    owner_source: str = "metadata"
 
     @classmethod
     def from_api_item(
@@ -60,10 +61,17 @@ class ConnectionSnapshot:
             process = ""
         if not process:
             process = _basename(str(metadata.get("processPath") or ""))
+        if process.lower() == "unknown":
+            process = ""
+        source = "metadata" if process else "unknown"
         network = str(metadata.get("network") or "").strip().lower()
         lookup_network = network or "tcp"
         if not process and process_lookup and source_port and lookup_network in {"tcp", "udp"}:
             process = (process_lookup(source_ip, source_port, lookup_network) or "").strip()
+            if process and process.lower() != "unknown":
+                source = "socket"
+            else:
+                process = ""
         if not process:
             process = "unknown"
 
@@ -92,6 +100,7 @@ class ConnectionSnapshot:
             chains=[str(chain) for chain in chains],
             rule=str(item.get("rule") or item.get("rulePayload") or ""),
             started_at=started_at,
+            owner_source=source,
         )
 
 
@@ -112,3 +121,5 @@ class TrafficDelta:
     rule: str
     upload_bytes: int
     download_bytes: int
+    path_context: tuple[str, str] | None = None
+    owner_source: str = "unspecified"

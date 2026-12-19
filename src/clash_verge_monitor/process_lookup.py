@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import ipaddress
 import shutil
 import subprocess
 from dataclasses import dataclass
@@ -132,6 +133,12 @@ class ProcessTable:
         # TUN reports a virtual source address (commonly 198.18.0.1), while
         # lsof sees the application's actual local socket. Protocol + local
         # port is safe only when it identifies one non-core process.
+        try:
+            source = ipaddress.ip_address(source_ip)
+        except ValueError:
+            return None
+        if not (source.is_loopback or source in ipaddress.ip_network("198.18.0.0/15")):
+            return None
         fallback_names = list(dict.fromkeys(owner.process for owner in candidates))
         return fallback_names[0] if len(fallback_names) == 1 else None
 
@@ -149,7 +156,7 @@ def capture_process_table(
         return ProcessTable()
     try:
         result = runner(
-            [executable, "-nP", "-iTCP", "-iUDP", "-FpcPn"],
+            [executable, "+c", "0", "-nP", "-iTCP", "-iUDP", "-FpcPn"],
             check=False,
             capture_output=True,
             text=True,

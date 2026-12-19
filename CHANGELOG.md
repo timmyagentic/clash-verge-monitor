@@ -6,6 +6,13 @@ runtime.
 
 ## [Unreleased]
 
+- Default health and Agent health to passive local evidence. Require explicit opt-in for a live controller check and label the dashboard as passive.
+
+- Reconcile core counters and process attribution, protect reused connection IDs and remote sources, and expose read-only storage previews and opt-in raw-detail budgets.
+
+- Add path and attribution queries. Keep configured dialers separate from observed chains and retain them only with raw samples.
+- Under policy v4, report unknown ownership as a coverage gap without generating app alerts for the placeholder. Re-run audits for v4 IDs.
+
 - Move official website maintenance and deployment to the shared websites repository.
 
 - Restore the original product page and its application usage example.

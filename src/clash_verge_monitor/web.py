@@ -7,7 +7,7 @@ from .dashboard import panels, STYLE, query_options, to_csv
 from .explore import explore
 from .agent_api import capabilities, query_response
 from .contracts import envelope, error_item, exception_response
-from .overview import render_overview, render_details
+from .overview import render_overview, render_details, render_accounting
 from pathlib import Path
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
@@ -305,14 +305,23 @@ def serve_dashboard(store: LedgerStore, host: str, port: int) -> None:
                     body=target.read_bytes();mime=types[target.suffix]
                 elif parsed.path in ('/','/index.html'):
                     view=query.get('view',['overview'])[0]
-                    if view not in ('overview','history','details'):
+                    if view not in ('overview','history','details','accounting'):
                         raise ValueError('Unknown view')
                     # Validate legacy range parameters even when displaying the overview.
                     from .explore import validate_range
                     validate_range(options['start'], options['end'])
-                    html=render_details(store,options['end'],options) if view=='details' else render_overview(store,options['end'],view,options['route'])
+                    if view == "accounting":
+                        html = render_accounting(store, options["start"], options["end"], query.get("preview")==["1"])
+                    elif view == "details":
+                        html = render_details(store, options["end"], options)
+                    else:
+                        html = render_overview(store, options["end"], view, options["route"])
                     body = html.encode('utf-8')
                     mime = 'text/html; charset=utf-8'
+                elif parsed.path == "/api/accounting":
+                    data = query_response("accounting", store, start=options["start"], end=options["end"])
+                    body = json.dumps(data).encode("utf-8")
+                    mime = "application/json"
                 elif parsed.path == '/api/capabilities':
                     body = json.dumps(capabilities()).encode('utf-8')
                     mime = 'application/json'

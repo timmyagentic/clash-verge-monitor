@@ -1,5 +1,6 @@
 """Read-only, bounded drill-down; all SQL identifiers are selected from allowlists."""
 
+import json
 from contextlib import closing
 from datetime import date, timedelta
 from .telemetry import ROUTE_SQL
@@ -47,6 +48,8 @@ def explore(
         "connection",
         "rule",
         "chain",
+        "path",
+        "attribution",
     ):
         raise ValueError("Unknown grouping")
     if not 1 <= limit <= 1000:
@@ -62,6 +65,11 @@ def explore(
         if hourly
         else f"(SELECT *,{ROUTE_SQL} route FROM traffic_deltas)"
     )
+    if by == "path":
+        if store.has_table("delta_paths"):
+            source = f"(SELECT t.*,{ROUTE_SQL} route,p.hops,p.revision FROM traffic_deltas t LEFT JOIN delta_paths p ON t.id=p.delta_id)"
+        else:
+            source = f"(SELECT *,{ROUTE_SQL} route,NULL hops,NULL revision FROM traffic_deltas)"
     time_col = "hour" if hourly else "date"
     conditions, params = [f"{time_col}>=?", f"{time_col}<?"], [start, stop]
     for key, value in [("process", process), ("host", host), ("route", route)]:
@@ -73,6 +81,8 @@ def explore(
         "connection": "connection_id",
         "hour": "hour" if hourly else "substr(ts,1,13)",
         "chain": "chains_json",
+        "path": "json_array(json(chains_json),json(hops),revision)",
+        "attribution": "json_array(process,host,network,connection_type)",
     }.get(by, by)
     extra = (
         ""
@@ -93,6 +103,14 @@ def explore(
                 params + [limit, offset],
             )
         ]
+        if by == "path":
+            for row in rows:
+                chain, configured, revision = json.loads(row["subject"])
+                row.update(observed_chain=chain, configured_path=configured, topology_revision=revision)
+        if by == "attribution":
+            for row in rows:
+                process_name, target, network, kind = json.loads(row["subject"])
+                row.update(process=process_name, host=target, network=network, connection_type=kind)
         totals = dict(
             c.execute(
                 f"""SELECT coalesce(sum(upload_bytes),0) upload_bytes,
@@ -150,7 +168,8 @@ def explore(
         "coverage": coverage,
         "limitations": [
             "Sampled connection deltas; short connections and first observations may be missed.",
-            "Minute, connection, rule and chain detail can be absent after raw retention.",
+            "Raw detail, including paths and attribution, can be absent after retention.",
+            "Configured hops at sample time cannot verify the first hop of an existing socket or the public exit.",
             "Totals include DIRECT unless filtered; they are not provider billing.",
         ],
     }

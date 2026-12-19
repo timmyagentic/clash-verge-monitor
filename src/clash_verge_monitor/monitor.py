@@ -8,6 +8,7 @@ from datetime import datetime
 from typing import Callable, Iterable
 
 from .client import MihomoClient
+from .paths import Profile
 from .models import ConnectionSnapshot, ProcessLookup, TrafficDelta
 from .process_lookup import capture_process_lookup
 from .store import LedgerStore
@@ -16,6 +17,7 @@ from .store import LedgerStore
 class DeltaComputer:
     def __init__(self) -> None:
         self._last: dict[str, tuple[int, int]] = {}
+        self._identities: dict[str, tuple] = {}
         self._last_process: dict[str, str] = {}
 
     def compute(
@@ -23,18 +25,30 @@ class DeltaComputer:
         snapshots: Iterable[ConnectionSnapshot],
         now: datetime,
         since: datetime | None = None,
+        paths: dict[str, tuple[str, str]] | None = None,
     ) -> list[TrafficDelta]:
         deltas: list[TrafficDelta] = []
         seen: set[str] = set()
 
         for snapshot in snapshots:
             seen.add(snapshot.connection_id)
+            identity = (snapshot.network, snapshot.source_ip, snapshot.source_port,
+                        snapshot.destination_port, snapshot.started_at,
+                        None if snapshot.started_at else (snapshot.destination_ip, snapshot.host))
+            if self._identities.get(snapshot.connection_id) != identity:
+                self._last.pop(snapshot.connection_id, None)
+                self._last_process.pop(snapshot.connection_id, None)
+                self._identities[snapshot.connection_id] = identity
+            previous = self._last.get(snapshot.connection_id)
+            if previous and (snapshot.upload < previous[0] or snapshot.download < previous[1]):
+                self._last_process.pop(snapshot.connection_id, None)
             process = snapshot.process
+            source = snapshot.owner_source
             if process != "unknown":
                 self._last_process[snapshot.connection_id] = process
             else:
                 process = self._last_process.get(snapshot.connection_id, process)
-            previous = self._last.get(snapshot.connection_id)
+                source = "unknown" if process == "unknown" else "cached"
             self._last[snapshot.connection_id] = (snapshot.upload, snapshot.download)
             if previous is None:
                 # Only count initial bytes if core metadata proves this connection
@@ -56,6 +70,7 @@ class DeltaComputer:
                     date=now.date().isoformat(),
                     connection_id=snapshot.connection_id,
                     process=process,
+                    owner_source=source,
                     host=snapshot.host,
                     destination_ip=snapshot.destination_ip,
                     source_ip=snapshot.source_ip,
@@ -64,6 +79,7 @@ class DeltaComputer:
                     network=snapshot.network,
                     connection_type=snapshot.connection_type,
                     chains=snapshot.chains,
+                    path_context=paths.get(snapshot.chains[0]) if paths and snapshot.chains else None,
                     rule=snapshot.rule,
                     upload_bytes=upload_delta,
                     download_bytes=download_delta,
@@ -73,6 +89,7 @@ class DeltaComputer:
         for connection_id in list(self._last):
             if connection_id not in seen:
                 del self._last[connection_id]
+                del self._identities[connection_id]
                 self._last_process.pop(connection_id, None)
 
         return deltas
@@ -86,11 +103,13 @@ class Sampler:
         interval: float = 1.0,
         max_backoff: float = 30.0,
         process_lookup_factory: Callable[[], ProcessLookup] = capture_process_lookup,
+        profile: Profile | None = None,
     ) -> None:
         if not math.isfinite(interval) or interval <= 0:
             raise ValueError("interval must be positive")
         if not math.isfinite(max_backoff) or max_backoff < interval:
             raise ValueError("max_backoff must be at least the polling interval")
+        self.profile = profile
         self.client = client
         self.store = store
         self.interval = interval
@@ -120,7 +139,10 @@ class Sampler:
             changed = self.last_identity is not None and self.last_identity != identity
             if gap or reset or changed:
                 computer = DeltaComputer()
-            deltas = computer.compute(snapshots, timestamp, since=self.last_success if not (gap or reset or changed) else None)
+            deltas = computer.compute(
+                snapshots, timestamp, since=self.last_success if not (gap or reset or changed) else None,
+                paths=self.profile.snapshot() if self.profile else None,
+            )
             covered = elapsed if self.last_success and not (gap or reset or changed) else 0
             core_delta = tuple(a-b for a,b in zip(totals,self.last_totals)) if (
                 covered > 0 and totals is not None and self.last_totals is not None) else None

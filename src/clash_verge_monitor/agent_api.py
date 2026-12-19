@@ -12,23 +12,25 @@ from .store import LedgerStore
 from .telemetry import SCHEMA_VERSION as DATABASE_SCHEMA_VERSION
 
 
-READ_COMMANDS = ["capabilities", "health", "audit", "evidence", "explore"]
+READ_COMMANDS = ["capabilities", "health", "audit", "evidence", "explore", "accounting"]
 
 
 def capabilities() -> dict[str, Any]:
     return envelope(
         "capabilities",
         {
+            "observation": {"default": "passive", "sampler_reads": ["/connections"],
+                            "manual_controller_check": "health --check-controller"},
             "commands": READ_COMMANDS + ["maintenance", "backup", "restore", "retention", "migrate"],
             "read_only_commands": READ_COMMANDS,
             "database_schema_version": DATABASE_SCHEMA_VERSION,
             "policy_version": POLICY_VERSION,
-            "groupings": ["process", "host", "route", "hour", "minute", "connection", "rule", "chain"],
+            "groupings": ["process", "host", "route", "hour", "minute", "connection", "rule", "chain", "path", "attribution"],
             "sorts": ["total", "upload", "download", "time"],
             "limits": {"explore_max_rows": 1000, "max_range_days": 367},
             "coverage_states": ["complete", "partial", "unknown"],
             "data_states": ["unobserved", "indeterminate_zero", "observed_zero", "observed_nonzero"],
-            "http_endpoints": ["/api/capabilities", "/api/explore", "/api/audit", "/api/evidence"],
+            "http_endpoints": ["/api/capabilities", "/api/accounting", "/api/explore", "/api/audit", "/api/evidence"],
             "pagination": "limit/offset; new requests read live data, not a stable pagination snapshot",
             "date_semantics": "Inclusive dates in the recorded local calendar; timestamps retain UTC offsets.",
         },
@@ -73,6 +75,18 @@ def query_response(operation: str, store: LedgerStore, **query: Any) -> dict[str
                 "retained_detail_incomplete",
                 "Some detail has been removed; totals describe retained detail only.",
             ))
+    elif operation == "accounting":
+        data = store.accounting(query["start"], query["end"])
+        if query.get("breakdown"):
+            from .accounting import breakdown
+            data["storage"]["breakdown"] = breakdown(store)
+        data["coverage"] = store.coverage(query["start"], query["end"])
+        if data["coverage"]["status"] != "complete":
+            warnings.append(warning_item("sampling_coverage_incomplete", "Missing intervals are not zero traffic."))
+        if data["meter"]["difference_bytes"] is None:
+            warnings.append(warning_item("comparison_unknown", "No comparable controller samples."))
+        if data["summary_only_bytes"]:
+            warnings.append(warning_item("summary_only", "Some traffic was recorded in rollups only."))
     elif operation == "audit":
         query = {"window_days": 7, "baseline_days": 30, "case_limit": 50, **query}
         data, warnings, actions = audit_traffic(store, **query)

@@ -56,7 +56,7 @@ def probe_controller(config: ControllerConfig) -> dict[str, Any]:
     ]
     process_lookup = (
         capture_process_lookup(timeout=min(config.timeout, 2.0))
-        if needs_process_lookup(connections)
+        if config.local and needs_process_lookup(connections)
         else None
     )
     return {
@@ -86,7 +86,7 @@ def inspect_health(
     now: datetime | None = None,
     controller_probe: ControllerProbe = probe_controller,
     service_state_reader: ServiceStateReader = service_state,
-    check_controller: bool = True,
+    check_controller: bool = False,
 ) -> tuple[dict[str, Any], list[dict[str, Any]], list[dict[str, Any]]]:
     timestamp = now or datetime.now(timezone.utc)
     path = Path(database).expanduser().resolve()
@@ -111,6 +111,10 @@ def inspect_health(
             age = _sample_age(heartbeat, timestamp)
             database_data['heartbeat'] = state
             database_data['coverage'] = store.coverage(timestamp.astimezone().date().isoformat(), timestamp.astimezone().date().isoformat(), now=timestamp.astimezone())
+            day = timestamp.astimezone().date().isoformat()
+            database_data['accounting'] = store.accounting(day, day)
+            if database_data['accounting']['storage']['detail_over_budget']:
+                warnings.append(warning_item("raw_budget_reached", "Raw detail paused at the configured budget. Rollups continue."))
             database_data['last_traffic_age_seconds'] = _sample_age(latest_sample, timestamp)
             database_data.update(
                 {
@@ -141,7 +145,7 @@ def inspect_health(
 
     controller_data: dict[str, Any] = {
         "checked": check_controller,
-        "target": controller.controller,
+        "target": controller.controller if check_controller else None,
         "reachable": None,
     }
     if check_controller:
@@ -160,7 +164,7 @@ def inspect_health(
             next_actions.append(action_item("start_clash_verge", "Check controller discovery or the explicitly configured endpoint; a running process is not proof of reachability."))
 
     attribution = controller_data.get("attribution")
-    attribution_ready = True
+    attribution_ready = None if not isinstance(attribution, dict) else True
     if isinstance(attribution, dict) and attribution.get("status") == "degraded":
         attribution_ready = False
         warnings.append(
@@ -191,7 +195,7 @@ def inspect_health(
     service_ready = not service_label or sampler_data["state"] == "running"
     controller_ready = not check_controller or controller_data["reachable"] is True
     sampling_ready = bool(database_data["fresh"] and service_ready and controller_ready)
-    if sampling_ready and attribution_ready:
+    if sampling_ready and attribution_ready is not False:
         status = "healthy"
     elif audit_ready:
         status = "degraded"
@@ -203,6 +207,7 @@ def inspect_health(
             "status": status,
             "audit_ready": audit_ready,
             "sampling_ready": sampling_ready,
+            "mode": "manual_controller_check" if check_controller else "passive",
             "attribution_ready": attribution_ready,
             "database": database_data,
             "sampler": sampler_data,

@@ -241,7 +241,7 @@ class TelemetryStore:
 
     def meter_comparison(self, start, end):
         if not self.has_table("sample_minutes"):
-            return {"status": "unknown"}
+            return {"status": "unknown", "difference_bytes": None}
         with closing(self.connect()) as c:
             r = c.execute(
                 """SELECT sum(compared_samples) samples,sum(core_upload) core_upload,
@@ -251,6 +251,10 @@ class TelemetryStore:
             ).fetchone()
         result = {k: (v or 0) for k, v in dict(r).items()}
         result["status"] = "available" if result["samples"] else "unknown"
+        result["difference_bytes"] = (
+            result["core_upload"] + result["core_download"]
+            - result["recorded_upload"] - result["recorded_download"]
+        ) if result["samples"] else None
         result["unattributed_bytes"] = max(
             0,
             result["core_upload"]

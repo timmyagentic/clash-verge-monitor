@@ -9,13 +9,21 @@ from pathlib import Path
 from typing import Any, Iterable
 
 from .models import TrafficDelta
+from .accounting import accounting as accounting_report, check_compact_space, detail_allowed
 
 
 from .telemetry import TelemetryStore, route_kind, SCHEMA_VERSION
 
 
 class LedgerStore(TelemetryStore):
-    def __init__(self, path: str | Path, *, read_only: bool = False) -> None:
+    def accounting(self, start: str, end: str) -> dict:
+        return accounting_report(self, start, end)
+
+    def __init__(self, path: str | Path, *, read_only: bool = False,
+                 raw_budget_bytes: int | None = None) -> None:
+        if raw_budget_bytes is not None and raw_budget_bytes <= 0:
+            raise ValueError("Raw storage budget must be positive")
+        self.raw_budget_bytes = raw_budget_bytes
         self.path = Path(path).expanduser()
         self.read_only = read_only
         if read_only:
@@ -51,6 +59,11 @@ class LedgerStore(TelemetryStore):
             with connection:
                 connection.executescript(
                     """
+                    CREATE TABLE IF NOT EXISTS ownership_daily(
+                        day TEXT, source TEXT, bytes INTEGER NOT NULL, summary_only INTEGER NOT NULL,
+                        PRIMARY KEY(day,source));
+                    CREATE TABLE IF NOT EXISTS storage_days(
+                        day TEXT PRIMARY KEY, allocated INTEGER, reusable INTEGER, budget INTEGER);
                     CREATE TABLE IF NOT EXISTS traffic_deltas (
                         id INTEGER PRIMARY KEY AUTOINCREMENT,
                         ts TEXT NOT NULL,
@@ -106,35 +119,10 @@ class LedgerStore(TelemetryStore):
                 self._record_rows(connection, rows)
 
     def _record_rows(self, connection, rows):
+        if detail_allowed(connection, rows, self.raw_budget_bytes):
+            self._record_detail(connection, rows)
         for delta in rows:
             ts = delta.ts.isoformat()
-            connection.execute(
-                """
-                INSERT INTO traffic_deltas (
-                    ts, date, connection_id, process, host, destination_ip, source_ip,
-                    source_port, destination_port, network, connection_type, chains_json,
-                    rule, upload_bytes, download_bytes
-                )
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-                """,
-                (
-                    ts,
-                    delta.date,
-                    delta.connection_id,
-                    delta.process,
-                    delta.host,
-                    delta.destination_ip,
-                    delta.source_ip,
-                    delta.source_port,
-                    delta.destination_port,
-                    delta.network,
-                    delta.connection_type,
-                    json.dumps(delta.chains),
-                    delta.rule,
-                    delta.upload_bytes,
-                    delta.download_bytes,
-                ),
-            )
             connection.execute(
                 """
                 INSERT INTO daily_process (date, process, upload_bytes, download_bytes, updated_at)
@@ -171,6 +159,47 @@ class LedgerStore(TelemetryStore):
                 download_bytes=download_bytes+excluded.download_bytes""",
                 (ts[:13], delta.process, delta.host, route_kind(delta.chains),
                  delta.upload_bytes, delta.download_bytes))
+
+    def _record_detail(self, connection, rows):
+        # Additive v2 extension, created only when there is configuration evidence.
+        if any(delta.path_context for delta in rows):
+            connection.execute("""CREATE TABLE IF NOT EXISTS delta_paths (
+                delta_id INTEGER PRIMARY KEY, revision TEXT NOT NULL, hops TEXT NOT NULL)""")
+            connection.execute("""CREATE TRIGGER IF NOT EXISTS prune_delta_path
+                AFTER DELETE ON traffic_deltas BEGIN
+                DELETE FROM delta_paths WHERE delta_id=OLD.id; END""")
+        for delta in rows:
+            ts = delta.ts.isoformat()
+            cursor = connection.execute(
+                """
+                INSERT INTO traffic_deltas (
+                    ts, date, connection_id, process, host, destination_ip, source_ip,
+                    source_port, destination_port, network, connection_type, chains_json,
+                    rule, upload_bytes, download_bytes
+                )
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    ts,
+                    delta.date,
+                    delta.connection_id,
+                    delta.process,
+                    delta.host,
+                    delta.destination_ip,
+                    delta.source_ip,
+                    delta.source_port,
+                    delta.destination_port,
+                    delta.network,
+                    delta.connection_type,
+                    json.dumps(delta.chains),
+                    delta.rule,
+                    delta.upload_bytes,
+                    delta.download_bytes,
+                ),
+            )
+            if delta.path_context:
+                connection.execute("INSERT INTO delta_paths VALUES (?,?,?)",
+                                   (cursor.lastrowid, *delta.path_context))
 
     def daily_process(self, date: str, limit: int = 20) -> list[dict[str, int | str]]:
         return self._daily_rows("daily_process", "process", date, limit)
@@ -239,6 +268,7 @@ class LedgerStore(TelemetryStore):
 
     def compact_raw_before(self, date: str) -> dict[str, int]:
         self._require_writable()
+        check_compact_space(self)
         database_bytes_before = self.path.stat().st_size
         deleted = self.delete_raw_before(date)
         with closing(self.connect()) as connection:

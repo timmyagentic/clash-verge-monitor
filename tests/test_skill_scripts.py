@@ -162,7 +162,7 @@ class BootstrapScriptTests(unittest.TestCase):
                 sys.executable,
             ]
 
-            first, first_document = run_json(BOOTSTRAP, *arguments)
+            first, first_document = run_json(BOOTSTRAP, *arguments, "--raw-budget-mib", "1024")
             second, second_document = run_json(BOOTSTRAP, *arguments)
 
             self.assertEqual(first.returncode, 0, first.stderr)
@@ -182,6 +182,8 @@ class BootstrapScriptTests(unittest.TestCase):
             self.assertNotIn(str(ROOT / ".venv"), plist_bytes.decode("utf-8"))
             self.assertNotIn("super-secret", plist_bytes.decode("utf-8"))
             self.assertIn(str(secret_file.resolve()), plist["ProgramArguments"])
+            self.assertEqual(second_manifest["raw_budget_mib"], 1024)
+            self.assertIn("--raw-budget-mib", plist["ProgramArguments"])
 
             copied_skill = root / "copied-skill"
             shutil.copytree(SKILL, copied_skill)
