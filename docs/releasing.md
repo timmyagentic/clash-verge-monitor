@@ -4,13 +4,13 @@
 
 ## 版本与兼容性
 
-稳定版沿现有版本线连续递增 patch：`0.3.0` → `0.3.1` → `0.3.2` → `0.3.3`。原 `0.4.0rc1` 从未正式发布，其功能整合进入 `0.3.1`，旧候选验证记录保留原标签。应用版本不等于数据库 schema；`0.3.1` 与该候选均使用 schema 2。Agent HTTP 结果在 `data` 字段，旧客户端须按[机器契约](../.agents/skills/clash-verge-monitor/references/output-contract.md)读取。
+稳定版沿现有版本线连续递增 patch：`0.3.0` → `0.3.1` → `0.3.2` → `0.3.3` → `0.3.4` → `0.3.5`。原 `0.4.0rc1` 从未正式发布，其功能整合进入 `0.3.1`，旧候选验证记录保留原标签。应用版本不等于数据库 schema；`0.3.1` 与该候选均使用 schema 2。Agent HTTP 结果在 `data` 字段，旧客户端须按[机器契约](../.agents/skills/clash-verge-monitor/references/output-contract.md)读取。
 
 发布不清理历史、不改保留策略、不自动覆盖或移动账本。schema 2 升级只采用原库；仅低于 schema 2 的数据库需要迁移前备份与事务迁移。
 
 ## 准备与 PR 门禁
 
-在受管工作树中修改 `pyproject.toml`、包内 `__version__`、Changelog、README、Skill 契约和官网版本入口。准备时 Changelog 可为 `Unreleased`，正式 tag 必须有发布日期。
+在受管工作树中修改 `pyproject.toml`、包内 `__version__`、Changelog、README、Skill 契约。官网版本入口由 personal-hub 仓库单独维护。准备时 Changelog 可为 `Unreleased`，正式 tag 必须有发布日期。
 
 ```sh
 python3 -m pip install -r requirements-dev.txt
@@ -31,21 +31,21 @@ python3 scripts/verify_distribution.py --dist-dir dist
 
 ## 正式发布
 
-只从干净、与远端 main 对齐且合并后 CI 通过的工作树发 tag。发布 tag 必须显式得到用户授权。以 `0.3.3` 为例：
+只从干净、与远端 main 对齐且合并后 CI 通过的工作树发 tag。发布 tag 必须显式得到用户授权。以 `0.3.5` 为例：
 
 ```sh
 git fetch origin main --tags
-python3 scripts/check_repository_policy.py --tag v0.3.3
-git tag -a v0.3.3 -m 'Release v0.3.3'
-git push origin v0.3.3
+python3 scripts/check_repository_policy.py --tag v0.3.5
+git tag -a v0.3.5 -m 'Release v0.3.5'
+git push origin v0.3.5
 ```
 
 Tag 推送触发 Release 工作流，重复完整 CI，要求 tag commit 等于当前 main；随后构建、Twine 校验、包内容与版本检查、隔离 wheel 安装烟测，再生成校验和并创建 Release。只有 publish job 拥有 `contents: write`。已存在的 Release 创建失败，不覆盖或删除资产。不要并行手动创建同名 Release。
 
 ```sh
 gh run list --repo timmyagentic/clash-verge-monitor --workflow release.yml --limit 5
-gh release view v0.3.3 --repo timmyagentic/clash-verge-monitor
-gh release download v0.3.3 --repo timmyagentic/clash-verge-monitor --dir /absolute/new/download-directory
+gh release view v0.3.5 --repo timmyagentic/clash-verge-monitor
+gh release download v0.3.5 --repo timmyagentic/clash-verge-monitor --dir /absolute/new/download-directory
 ```
 
 在下载目录执行 `shasum -a 256 -c SHA256SUMS`；用下载的 wheel 再执行隔离安装烟测。核对 tag、main commit、Release 资产版本、下载哈希与工作流结论后，才称为正式发布。官网更新在 Release 可下载后部署，并读回版本链接。
@@ -66,7 +66,7 @@ python3 .agents/skills/clash-verge-monitor/scripts/bootstrap.py status --pretty
 python3 .agents/skills/clash-verge-monitor/scripts/monitor.py health --pretty
 ```
 
-升级后验收：版本/tag commit、`source_modified: false`、原数据库路径/schema、切换前所有原始行内容相同、已结束日期日/小时汇总及心跳不变，两个服务 running、心跳推进、自然流量增长、网页与 API 可用。维护期间的采样断档应如实记录。失败时使用安装 checkpoint 恢复旧运行时，不覆盖或降级真实账本。
+升级后验收：版本/tag commit、`source_modified: false`、原数据库路径/schema、保留窗口内的原始行内容相同、已结束日期日/小时汇总及心跳不变，两个服务 running、心跳推进、自然流量增长、网页与 API 可用。维护期间的采样断档应如实记录。失败时使用安装 checkpoint 恢复旧运行时，不覆盖或降级真实账本。
 
 真实整机休眠/唤醒、整机重启及无法执行的外部场景标记 UNVERIFIED；服务重启和合成测试不能替代这些证据。
 

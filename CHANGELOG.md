@@ -6,11 +6,29 @@ runtime.
 
 ## [Unreleased]
 
-- Rotate raw connection detail in the sampler. Keep the previous 14 calendar days
-  plus today by default, configure the window with `--raw-days`, and preserve
-  hourly and daily history indefinitely.
+## [0.3.5] - 2026-12-19
 
-- Default health and Agent health to passive local evidence. Require explicit opt-in for a live controller check and label the dashboard as passive.
+### Before upgrading
+
+**The sampler now automatically deletes expired connection detail.** It keeps
+today and the previous 14 local calendar days by default. Back up older raw
+records before starting the new sampler if you still need them. Set
+`--raw-days N` (1–3650) on `run`, `install-service` or the bundled Skill's
+`bootstrap.py install` to choose a different window. Bootstrap remembers the
+setting on subsequent upgrades.
+
+### Added
+
+- Rotate up to 4,096 expired rows per successful sample after startup or a
+  date change. Related path evidence expires with the rows. Daily and hourly
+  totals, heartbeats and events remain available. No extra scheduler is needed.
+- Show the last recorded window in the storage view and use it for the
+  read-only preview. Automatic rotation reuses SQLite pages and does not run
+  VACUUM. Use manual compaction if you need to shrink the file.
+- Retry SQLite cleanup errors independently of sampling. Upgrading or opening a
+  ledger alone does not prune rows. Rotation starts after a successful sample.
+
+## [0.3.4] - 2026-12-19
 
 ### Added
 
