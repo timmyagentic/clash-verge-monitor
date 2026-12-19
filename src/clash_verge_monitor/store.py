@@ -106,9 +106,16 @@ class LedgerStore(TelemetryStore):
                 self._record_rows(connection, rows)
 
     def _record_rows(self, connection, rows):
+        # Additive v2 extension, created only when there is configuration evidence.
+        if any(delta.path_context for delta in rows):
+            connection.execute("""CREATE TABLE IF NOT EXISTS delta_paths (
+                delta_id INTEGER PRIMARY KEY, revision TEXT NOT NULL, hops TEXT NOT NULL)""")
+            connection.execute("""CREATE TRIGGER IF NOT EXISTS prune_delta_path
+                AFTER DELETE ON traffic_deltas BEGIN
+                DELETE FROM delta_paths WHERE delta_id=OLD.id; END""")
         for delta in rows:
             ts = delta.ts.isoformat()
-            connection.execute(
+            cursor = connection.execute(
                 """
                 INSERT INTO traffic_deltas (
                     ts, date, connection_id, process, host, destination_ip, source_ip,
@@ -135,6 +142,9 @@ class LedgerStore(TelemetryStore):
                     delta.download_bytes,
                 ),
             )
+            if delta.path_context:
+                connection.execute("INSERT INTO delta_paths VALUES (?,?,?)",
+                                   (cursor.lastrowid, *delta.path_context))
             connection.execute(
                 """
                 INSERT INTO daily_process (date, process, upload_bytes, download_bytes, updated_at)

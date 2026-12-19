@@ -24,6 +24,7 @@ from .contracts import (
 )
 from .health import inspect_health, summarize_attribution
 from .monitor import Sampler
+from .paths import Profile
 from .locking import writer_lock
 from .process_lookup import capture_process_lookup, lsof_path
 from .reports import export_csv, export_markdown, format_report
@@ -126,8 +127,10 @@ def command_run(args: argparse.Namespace) -> int:
 
 def _run_locked(args: argparse.Namespace) -> int:
     client = build_client(args)
+    profile = Profile(Path(args.profile).expanduser()) if args.profile else None
     store = LedgerStore(args.database)
     sampler = Sampler(
+        profile=profile,
         client=client,
         store=store,
         interval=args.interval,
@@ -476,6 +479,7 @@ def build_parser() -> argparse.ArgumentParser:
     run = subparsers.add_parser("run", help="Poll Mihomo and write byte deltas")
     add_controller_args(run)
     add_database_arg(run)
+    run.add_argument("--profile", help="Optional local Mihomo JSON/YAML for sample-time dialer context")
     run.add_argument("--interval", type=float, default=1.0, help="Poll interval in seconds")
     run.add_argument("--max-backoff", type=float, default=30.0, help="Maximum retry delay")
     run.set_defaults(func=command_run)
@@ -602,7 +606,7 @@ def build_parser() -> argparse.ArgumentParser:
     add_json_arg(explore_parser)
     explore_parser.add_argument('--start',required=True)
     explore_parser.add_argument('--end',required=True)
-    explore_parser.add_argument('--by',choices=['process','host','route','hour','minute','connection','rule','chain'],default='process')
+    explore_parser.add_argument('--by',choices=['process','host','route','hour','minute','connection','rule','chain','path','attribution'],default='process')
     for key in ('process','host','route'):
         explore_parser.add_argument('--'+key,default='')
     explore_parser.add_argument('--limit',type=int,default=50)

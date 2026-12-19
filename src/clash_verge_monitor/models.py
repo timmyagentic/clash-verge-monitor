@@ -112,3 +112,4 @@ class TrafficDelta:
     rule: str
     upload_bytes: int
     download_bytes: int
+    path_context: tuple[str, str] | None = None

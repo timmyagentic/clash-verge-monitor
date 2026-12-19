@@ -200,7 +200,7 @@ class AuditTests(unittest.TestCase):
             self.assertIn("process_upload_spike", codes)
             self.assertIn("new_process", codes)
             self.assertIn("unknown_process_ratio", codes)
-            self.assertTrue(all(case["case_id"].startswith("v3-20260719-7d-30d-") for case in data["cases"]))
+            self.assertTrue(all(case["case_id"].startswith("v4-20260719-7d-30d-") for case in data["cases"]))
             unknown_case = next(
                 case for case in data["cases"] if case["code"] == "unknown_process_ratio"
             )

@@ -46,7 +46,7 @@ def build_parser() -> argparse.ArgumentParser:
     add_runtime_args(explore)
     explore.add_argument('--start', required=True)
     explore.add_argument('--end', required=True)
-    explore.add_argument('--by', choices=['process','host','route','hour','minute','connection','rule','chain'], default='process')
+    explore.add_argument('--by', choices=['process','host','route','hour','minute','connection','rule','chain','path','attribution'], default='process')
     for name in ['process','host','route']:
         explore.add_argument('--' + name, default='')
     explore.add_argument('--limit', type=int, default=50)
@@ -216,6 +216,8 @@ def invoke(args: argparse.Namespace) -> int:
         try:
             supported = json.loads(probe.stdout)
             compatible = probe.returncode == 0 and args.command in supported['data']['commands']
+            if args.command == 'explore' and args.by in ('path', 'attribution'):
+                compatible = compatible and args.by in supported['data'].get('groupings', [])
         except (ValueError, KeyError, TypeError):
             compatible = False
         if not compatible:

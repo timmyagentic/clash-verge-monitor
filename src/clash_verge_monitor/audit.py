@@ -12,7 +12,7 @@ from .contracts import action_item, warning_item
 from .store import LedgerStore
 
 
-POLICY_VERSION = 3
+POLICY_VERSION = 4
 DEFAULT_WINDOW_DAYS = 7
 DEFAULT_BASELINE_DAYS = 30
 MIN_BASELINE_DAYS = 7
@@ -301,6 +301,9 @@ def _detect_subject_cases(
     baseline_limitations = _baseline_limitations(len(baseline_dates), baseline_days)
 
     for subject, current_rows in current.items():
+        # Missing ownership is a coverage diagnostic, never a process identity.
+        if subject_type == "process" and subject == "unknown":
+            continue
         current_totals = _values(current_rows, current_dates, "total_bytes")
         current_uploads = _values(current_rows, current_dates, "upload_bytes")
         observed_upload = sum(current_uploads)

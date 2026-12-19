@@ -99,8 +99,8 @@ For installation, return the stable runtime path, adopted database path, both se
 
 Use `--controller auto` for current-user socket discovery; an explicit endpoint stays pinned.
 Health now uses successful sampling heartbeats, including idle polls. Legacy traffic timestamps
-cannot establish coverage. Policy v3 lowers confidence for partial/unknown coverage; do not
-reinterpret v2 case IDs as v3 cases. Re-run audit to obtain the current ID.
+cannot establish coverage. Policy v4 lowers confidence for partial/unknown coverage; do not
+reinterpret v2 or v3 case IDs as v4 cases. Re-run audit to obtain the current ID.
 
 For filtered drill-down use the bundled wrapper:
 
@@ -121,3 +121,5 @@ coverage before calling a total complete.
 requires a new destination; restore, retention, migration and bootstrap rollback default to
 preview. Use the explicit apply/load flags only within the user's authorized maintenance scope.
 See the repository `docs/reliability.md` for the complete upgrade/rollback and measurement limits.
+
+For runtime groupings advertised by capabilities, use `explore --by attribution --process unknown` to identify destination, transport and connection type. Use `explore --by path` to distinguish the reported chain from the optional configured relay sequence at sample time. Never infer ownership from a domain or an actual hop from today's profile. A null configured path means no recorded relay evidence.

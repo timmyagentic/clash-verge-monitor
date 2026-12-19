@@ -23,7 +23,7 @@ def capabilities() -> dict[str, Any]:
             "read_only_commands": READ_COMMANDS,
             "database_schema_version": DATABASE_SCHEMA_VERSION,
             "policy_version": POLICY_VERSION,
-            "groupings": ["process", "host", "route", "hour", "minute", "connection", "rule", "chain"],
+            "groupings": ["process", "host", "route", "hour", "minute", "connection", "rule", "chain", "path", "attribution"],
             "sorts": ["total", "upload", "download", "time"],
             "limits": {"explore_max_rows": 1000, "max_range_days": 367},
             "coverage_states": ["complete", "partial", "unknown"],

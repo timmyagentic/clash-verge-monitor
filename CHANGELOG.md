@@ -6,6 +6,9 @@ runtime.
 
 ## [Unreleased]
 
+- Add path and attribution queries. Keep configured dialers separate from observed chains and retain them only with raw samples.
+- Under policy v4, report unknown ownership as a coverage gap without generating app alerts for the placeholder. Re-run audits for v4 IDs.
+
 - Move official website maintenance and deployment to the shared websites repository.
 
 - Restore the original product page and its application usage example.

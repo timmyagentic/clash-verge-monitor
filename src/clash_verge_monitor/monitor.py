@@ -8,6 +8,7 @@ from datetime import datetime
 from typing import Callable, Iterable
 
 from .client import MihomoClient
+from .paths import Profile
 from .models import ConnectionSnapshot, ProcessLookup, TrafficDelta
 from .process_lookup import capture_process_lookup
 from .store import LedgerStore
@@ -23,6 +24,7 @@ class DeltaComputer:
         snapshots: Iterable[ConnectionSnapshot],
         now: datetime,
         since: datetime | None = None,
+        paths: dict[str, tuple[str, str]] | None = None,
     ) -> list[TrafficDelta]:
         deltas: list[TrafficDelta] = []
         seen: set[str] = set()
@@ -64,6 +66,7 @@ class DeltaComputer:
                     network=snapshot.network,
                     connection_type=snapshot.connection_type,
                     chains=snapshot.chains,
+                    path_context=paths.get(snapshot.chains[0]) if paths and snapshot.chains else None,
                     rule=snapshot.rule,
                     upload_bytes=upload_delta,
                     download_bytes=download_delta,
@@ -86,11 +89,13 @@ class Sampler:
         interval: float = 1.0,
         max_backoff: float = 30.0,
         process_lookup_factory: Callable[[], ProcessLookup] = capture_process_lookup,
+        profile: Profile | None = None,
     ) -> None:
         if not math.isfinite(interval) or interval <= 0:
             raise ValueError("interval must be positive")
         if not math.isfinite(max_backoff) or max_backoff < interval:
             raise ValueError("max_backoff must be at least the polling interval")
+        self.profile = profile
         self.client = client
         self.store = store
         self.interval = interval
@@ -120,7 +125,10 @@ class Sampler:
             changed = self.last_identity is not None and self.last_identity != identity
             if gap or reset or changed:
                 computer = DeltaComputer()
-            deltas = computer.compute(snapshots, timestamp, since=self.last_success if not (gap or reset or changed) else None)
+            deltas = computer.compute(
+                snapshots, timestamp, since=self.last_success if not (gap or reset or changed) else None,
+                paths=self.profile.snapshot() if self.profile else None,
+            )
             covered = elapsed if self.last_success and not (gap or reset or changed) else 0
             core_delta = tuple(a-b for a,b in zip(totals,self.last_totals)) if (
                 covered > 0 and totals is not None and self.last_totals is not None) else None

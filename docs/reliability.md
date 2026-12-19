@@ -84,3 +84,9 @@ PYTHONPATH=src python scripts/verify_live_meter.py --database data/qa/new-live.s
 ```
 
 第二条需要本机 Clash 运行，只向 loopback 服务收发已知大小数据，经现有 mixed port。它不修改 Clash、正式数据库或正式服务。默认 7897，可传 `--proxy-port`。测试显式保留可观察传输尾部，短连接漏计由另外的内核差额回归覆盖。
+
+## 候选版本的路径证据和归因
+
+可选参数 `run --profile` 读取与控制器配套的 JSON 或 YAML，本机 YAML 需要采样解释器能导入 PyYAML。只在采样时记录静态节点的 dialer-proxy 关系。解析失败、无对应关系、循环或超过八个节点时，相应路径无证据，正常统计字节。拓扑指纹只含节点名和中转引用。已有连接可能跨越配置切换，不能从采样时文件证明连接建立时的路径。
+
+首次记录中转证据时在 schema v2 增加可选 delta_paths 扩展表，与流量明细同事务写入，删除明细时触发同步删除。历史数据不回填。按 path 分组区分内核上报链和配置路径，按 attribution 分组可结合 process=unknown 分析目标、协议和接入类型。策略 v4 保留未知字节量及占比诊断，排除以 unknown 为应用的误报，旧案例需重新审计。
