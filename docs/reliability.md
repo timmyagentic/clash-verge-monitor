@@ -43,19 +43,31 @@ python -m clash_verge_monitor web --database data/ledger.sqlite --port 8765
 
 ## 保留与备份恢复
 
+### 采样器自动轮转
+
+默认保留本机日历的前 14 天和当天。12 月 19 日清理 12 月 5 日零点之前的原始明细，12 月 20 日保留 12 月 6 日起的明细。进程、主机日汇总和小时汇总永久保留。自动轮转不动心跳、事件、归属统计或空间记录。明细关联的中转路径随明细一起删除。
+
+`run`、`install-service` 和 Skill 的 `bootstrap.py install` 均支持 `--raw-days N`，可选 1 至 3650 的整数。安装器未收到参数时沿用安装清单中的 `raw_days`，首次默认 14。缩短期限前先备份，之后调长天数无法恢复旧明细。
+
+采样器在启动和跨日后的首次成功采样提交后检查过期记录。它持有原有的单写入锁，另开短事务，每次成功采样最多清理 4,096 行，处理完后当天不再扫描。采样暂停期间不会清理，恢复后分批追上。SQLite 清理错误单独记录，一分钟后随成功采样重试。无需额外定时任务，清出的页供后续写入复用，不自动执行 VACUUM。schema v2 的可选表 `raw_retention` 记录最近一次轮转使用的天数，供只读界面和 `accounting.storage.raw_days` 展示。
+
+### 手动维护与备份
+
+以下 TOML 只控制单次手动维护。手动命令未指定 `raw_days` 时优先采用账本最近记录的轮转天数，否则默认 14。手动维护还可清理心跳和事件。
+
 ```sh
 python -m clash_verge_monitor backup --database data/ledger.sqlite --output backups/ledger.sqlite
 python -m clash_verge_monitor restore --database backups/ledger.sqlite --output data/restored.sqlite
 # 审阅后添加 --apply；只能恢复到不存在的新路径，永不替换活跃数据库。
 python -m clash_verge_monitor retention --database data/ledger.sqlite --config retention.toml
-# 审阅计划后添加 --apply。没有自动定时删除。
+# 审阅本次手动维护计划后添加 --apply。
 ```
 
 配置示例：
 
 ```toml
 [retention]
-raw_days = 30
+raw_days = 14
 heartbeat_days = 90
 event_days = 90
 compact = false
@@ -67,7 +79,7 @@ compact = false
 
 使用 Skill 的 `bootstrap.py install --dry-run --source <源码>` 查看计划。源码通过验证后，显式 `--load` 才切换后台服务；未指定 `--load` 不重启服务。
 
-新运行时目录包含版本和源码摘要，同一版本不同源码不会覆盖正在运行的目录。更新保存安装清单及两个 plist 的 checkpoint；只有旧数据库低于 schema v2 时才创建迁移前备份；`--load` 停止旧服务后检查 schema，再切换新版。同为 schema v2 的候选升级不会重建或清理历史。若迁移或加载失败，会返回失败；不得将此状态当成上线成功，使用 checkpoint 恢复或解决错误后重试。
+新运行时目录包含版本和源码摘要，同一版本不同源码不会覆盖正在运行的目录。更新保存安装清单及两个 plist 的 checkpoint；只有旧数据库低于 schema v2 时才创建迁移前备份；`--load` 停止旧服务后检查 schema，再切换新版。schema v2 迁移本身不会重建或清理历史，启动采样后按配置轮转原始明细。若迁移或加载失败，会返回失败；不得将此状态当成上线成功，使用 checkpoint 恢复或解决错误后重试。
 
 ```sh
 python .agents/skills/clash-verge-monitor/scripts/bootstrap.py rollback \
@@ -96,4 +108,4 @@ PYTHONPATH=src python scripts/verify_live_meter.py --database data/qa/new-live.s
 - Web 的「采集与存储」、CLI 的 `accounting --start YYYY-MM-DD --end YYYY-MM-DD` 和本机只读 API 共用全线路口径。时间覆盖、进程识别率、可比计数差额分别计算。可比区间的内核字节减去同期连接增量，保留负数，没有对照显示未知。未知进程是已记录流量的一部分。
 - 新采样按内核元数据、可见套接字、连接缓存、未知来源汇总，历史来源不反推。非本机 HTTP 控制器不使用本机套接字。连接身份变化、计数回退会清除旧进程缓存。未知流量可以下钻到域名、传输协议、接入类型。来源统计和数据库页数按日追加在 schema v2 的兼容表中。只读查询旧库不会建表。
 - `run` 和 `install-service` 可选 `--raw-budget-mib N`，正整数 MiB。Skill 的 install 升级保留既有预算，指定 0 清除。默认不限制。每批开始比较整库已分配页减可重用页，达到预算仅停写本批原始明细，继续记入日、小时、来源汇总及心跳，空间恢复后下批继续。该值为软阈值，汇总、索引及临时文件仍能增长。暂停期间缺失的连接级数据不可补录。空间趋势按最近最多 31 个有记录的日期计算，跨日才有增长估算。
-- 网页预览只读，以今天减 30 天为界。CLI retention 支持 TOML，maintenance 可用指定日期。预览在首尾各抽至多 128 条不重复的行，给出文本规模估算，未计索引和页开销。若需按表和索引统计，可显式运行 accounting --breakdown，可能遍历大库。所有删除和压缩仍需明确 --apply，备份须置于新路径。按 [SQLite VACUUM 说明](https://www.sqlite.org/lang_vacuum.html#how_vacuum_works) 在任何压缩清理前保守要求预留两倍已分配空间。该检查无法保证执行过程中磁盘空间不被其他程序占用。
+- 网页按账本最近记录的保留天数只读预览，旧库没有轮转记录时按 14 天预览。CLI retention 支持 TOML，maintenance 可用指定日期。预览在首尾各抽至多 128 条不重复的行，给出文本规模估算，未计索引和页开销。若需按表和索引统计，可显式运行 accounting --breakdown，可能遍历大库。手动删除和压缩仍需明确 --apply，备份须置于新路径。按 [SQLite VACUUM 说明](https://www.sqlite.org/lang_vacuum.html#how_vacuum_works) 在任何压缩清理前保守要求预留两倍已分配空间。该检查无法保证执行过程中磁盘空间不被其他程序占用。

@@ -47,6 +47,8 @@ def build_parser() -> argparse.ArgumentParser:
     install.add_argument("--database", default=None, help="Existing database to adopt without moving")
     install.add_argument("--controller", default=DEFAULT_CONTROLLER)
     install.add_argument("--secret-file", default=None)
+    install.add_argument("--raw-days", type=int,
+                         help="Keep previous calendar days plus today (1–3650, inherits on upgrade, default 14)")
     install.add_argument("--raw-budget-mib", type=int, help="Preserve the previous raw detail budget unless specified; 0 removes it")
     install.add_argument("--interval", type=float, default=1.0)
     install.add_argument("--max-backoff", type=float, default=30.0)
@@ -419,9 +421,13 @@ def command_install(args: argparse.Namespace) -> int:
         launch_agents_dir = absolute(args.launch_agents_dir)
         SAMPLER_LABEL, WEB_LABEL = service_labels(app_root, launch_agents_dir)
         version = read_version(source)
+        previous_manifest = load_manifest(app_root) or {}
+        raw_days = args.raw_days if args.raw_days is not None else previous_manifest.get("raw_days", 14)
+        if type(raw_days) is not int or not 1 <= raw_days <= 3650:
+            raise ValueError("raw days must be 1–3650")
         budget = args.raw_budget_mib
         if budget is None:
-            budget = (load_manifest(app_root) or {}).get("raw_budget_mib")
+            budget = previous_manifest.get("raw_budget_mib")
         if budget is not None and (type(budget) is not int or budget < 0):
             raise ValueError("Invalid raw budget")
         budget = budget or None
@@ -429,8 +435,8 @@ def command_install(args: argparse.Namespace) -> int:
         runtime_python = runtime_root / "venv" / "bin" / "python"
         if args.database:
             database = absolute(args.database)
-        elif (load_manifest(app_root) or {}).get("database"):
-            database = absolute(load_manifest(app_root)["database"])
+        elif previous_manifest.get("database"):
+            database = absolute(previous_manifest["database"])
         elif (source / "data" / "ledger.sqlite").is_file():
             database = (source / "data" / "ledger.sqlite").resolve()
         else:
@@ -448,6 +454,7 @@ def command_install(args: argparse.Namespace) -> int:
             "web_plist": str(web_plist),
             "load_services": args.load,
             "raw_budget_mib": budget,
+            "raw_days": raw_days,
             "secret_file": str(secret_file) if secret_file else None,
         }
         if args.dry_run:
@@ -491,6 +498,7 @@ def command_install(args: argparse.Namespace) -> int:
             "--controller",
             args.controller,
         ]
+        sampler_arguments.extend(["--raw-days", str(raw_days)])
         if budget:
             sampler_arguments.extend(["--raw-budget-mib", str(budget)])
         if secret_file:
@@ -527,7 +535,6 @@ def command_install(args: argparse.Namespace) -> int:
             backup_and_write_plist(web_plist, web_payload, backup_dir),
         ]
 
-        previous_manifest = load_manifest(app_root) or {}
         manifest = {
             "schema_version": "1",
             "runtime_module": "clash_verge_monitor",
@@ -544,6 +551,7 @@ def command_install(args: argparse.Namespace) -> int:
             "interval_seconds": args.interval,
             "max_backoff_seconds": args.max_backoff,
             "raw_budget_mib": budget,
+            "raw_days": raw_days,
             "dashboard": f"http://{args.host}:{args.port}/",
             "sampler_plist": str(sampler_plist),
             "web_plist": str(web_plist),

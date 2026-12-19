@@ -17,25 +17,25 @@ Paste this into your local coding Agent:
 > Install the latest official stable Clash Verge Monitor on this Mac and start
 > background monitoring. Follow
 > <https://raw.githubusercontent.com/timmyagentic/clash-verge-monitor/main/INSTALL.md>,
-> preserve existing configuration and ledger history, install the Skill for this
-> Agent, and verify live sampling and the local dashboard.
+> preserve settings and historical summaries, review raw retention before startup,
+> install the Skill for this Agent, and verify live sampling and the local dashboard.
 
 The [installation guide](INSTALL.md) covers Python/controller prerequisites,
 verified downloads, existing installations, Skill setup and background acceptance.
 
 ## Current release
 
-`0.3.4` defaults to passive health checks and adds path and process attribution.
-It retains existing service identities, database paths and history. It includes
-automatic controller discovery/reconnection, independent sampling
-heartbeats and coverage, policy v4, the overview dashboard, filtered queries, and
-guarded backup/restore/retention. The previously unpublished `0.4.0rc1` candidate
-was incorporated in 0.3.1 and remains included. Future stable versions advance sequentially
-within the `0.3.x` line. See [the reliability guide](docs/reliability.md).
+**v0.3.5 automatically rotates raw connection detail.** Before starting the
+sampler, back up any older detail you need. It keeps today and the previous 14
+local calendar days by default. [Choose a different window](#raw-history)
+with `--raw-days`. Daily and hourly totals remain available indefinitely.
 
-## Path evidence
+## Accounting and path evidence
 
-Use the **采集与存储** view or `accounting --start YYYY-MM-DD --end YYYY-MM-DD` to reconcile byte counters, process evidence and disk use. See [retention, limits and backup behavior](docs/reliability.md) before enabling an optional raw-detail budget. There is no automatic deletion.
+Use the **采集与存储** view or `accounting --start YYYY-MM-DD --end YYYY-MM-DD`
+to reconcile byte counters, process evidence and disk use. See the
+[reliability guide](docs/reliability.md) for retention, backups and the optional
+raw-detail budget.
 
 In a source checkout, pass `run --profile /absolute/path/to/profile.json` to capture optional local dialer context. YAML profiles require PyYAML in the sampler interpreter. Choose the active file corresponding to the monitored controller. Only explicit static proxy names and dialer relationships are used. The profile cannot establish which hops an existing socket actually used. The default sampler remains independent of profile files.
 
@@ -63,21 +63,34 @@ an upgraded installation; `--runtime-source` opts into a checkout without changi
 the sampler. See the [machine contract](.agents/skills/clash-verge-monitor/references/output-contract.md)
 for empty/missing data states, error codes, HTTP compatibility, and live-read limits.
 
+## Raw history
+
+By default the sampler keeps **today and the previous 14 local calendar days**.
+For example, on December 19 it keeps December 5 onward. Daily and hourly
+aggregates stay available indefinitely. Set `--raw-days 30` on `run`,
+`install-service` or the bundled Skill's `bootstrap.py install` to keep a longer
+window. The supported range is 1–3650. Bootstrap remembers the choice on upgrade.
+
+The first successful sample after startup or a date change starts a sweep.
+Each sample removes at most 4,096 expired rows until caught up, including
+associated path evidence. SQLite reuses the resulting free pages. There is no
+additional service, scheduled task or automatic VACUUM. Back up any older raw
+history you need before starting the new sampler. The storage view shows the
+last recorded policy and offers a read-only estimate.
+
 ## Release status
 
-The stable release is [`v0.3.4`](https://github.com/timmyagentic/clash-verge-monitor/releases/tag/v0.3.4).
+The stable release is [`v0.3.5`](https://github.com/timmyagentic/clash-verge-monitor/releases/tag/v0.3.5).
 GitHub Release provides the wheel, source archive and SHA-256 checksums.
-Version 0.3.4 retains the new package/module names introduced in 0.3.2. Existing installations retain
-their historical database and service identity.
+Upgrades reuse the existing database path and service identity.
 [CI](https://github.com/timmyagentic/clash-verge-monitor/actions/workflows/ci.yml)
-checks Linux and macOS, repository policy, and distribution builds and
-fresh wheel installation. Main requires an up-to-date PR, both Linux/macOS checks and
+checks Linux, macOS, repository policy, builds and fresh wheel installation. Main requires an up-to-date PR, both Linux/macOS checks and
 resolved discussions, with no bypass actors. See [CONTRIBUTING.md](CONTRIBUTING.md)
 and [the release process](docs/releasing.md).
 
 Publication, source and installation are checked separately. Use bootstrap status
 and health to inspect this Mac. Upgrading an existing schema v2 candidate adopts
-the same database without deleting or rebuilding its history.
+the same database. Once sampling resumes, the configured raw history window applies.
 
 ## Why this project exists
 
@@ -166,7 +179,7 @@ python -m clash_verge_monitor prune --database data/ledger.sqlite --before 2026-
 python -m clash_verge_monitor compact --database data/ledger.sqlite --before 2026-07-01 --dry-run
 ```
 
-Every raw-retention command defaults to a preview. It mutates the ledger only
+Manual maintenance commands default to a preview. They mutate the ledger only
 when the same reviewed cutoff is rerun with `--apply`.
 
 For HTTP controller mode:

@@ -10,7 +10,7 @@ argparse usage text for invalid arguments.
 ```json
 {
   "schema_version": "1",
-  "runtime": {"name": "clash-verge-monitor", "version": "0.3.4"},
+  "runtime": {"name": "clash-verge-monitor", "version": "0.3.5"},
   "ok": true,
   "operation": "audit",
   "generated_at": "2026-07-19T10:00:00+00:00",
@@ -22,6 +22,11 @@ argparse usage text for invalid arguments.
 ```
 
 `ok` means the requested operation completed. Runtime health belongs in `data.status`; a completed health check may be `degraded` while `ok` remains true.
+
+For `accounting`, `data.storage.raw_days` is the last raw retention window
+recorded by the sampler, or `null` if none has been recorded. The sampler
+keeps that many previous local calendar days plus today. Expired rows may
+still be present while a sweep is running.
 
 ## Exit Codes
 

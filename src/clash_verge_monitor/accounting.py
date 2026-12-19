@@ -7,6 +7,15 @@ import shutil
 import sqlite3
 
 
+DEFAULT_RAW_DAYS = 14
+
+
+def validate_raw_days(days: int) -> int:
+    if type(days) is not int or not 1 <= days <= 3650:
+        raise ValueError("raw days must be 1–3650")
+    return days
+
+
 def allocation(db: sqlite3.Connection) -> tuple[int, int]:
     size = db.execute("PRAGMA page_size").fetchone()[0]
     pages = db.execute("PRAGMA page_count").fetchone()[0]
@@ -39,6 +48,11 @@ def storage(store) -> dict:
     """Constant-size reads on the dashboard; never scan the raw ledger."""
     with closing(store.connect()) as c:
         allocated, free = allocation(c)
+        raw_days = None
+        if store.has_table("raw_retention"):
+            row = c.execute("SELECT days FROM raw_retention WHERE id=1").fetchone()
+            if row:
+                raw_days = row[0]
         samples = []
         if store.has_table("storage_days"):
             samples = [dict(r) for r in c.execute(
@@ -52,6 +66,7 @@ def storage(store) -> dict:
         growth = round((last["allocated"] - first["allocated"]) / elapsed)
     available = shutil.disk_usage(store.path.parent).free
     return {
+        "raw_days": raw_days,
         "compact_headroom_bytes": 2 * allocated,
         "compact_space_ok": available >= 2 * allocated,
         "allocated_bytes": allocated, "reusable_bytes": free, "used_bytes": used,

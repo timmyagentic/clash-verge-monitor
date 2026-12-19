@@ -6,6 +6,8 @@ import subprocess
 from pathlib import Path
 from typing import Callable
 
+from .accounting import validate_raw_days
+
 
 DEFAULT_LABEL = "com.timmy.clash-verge-monitor"
 LEGACY_LABEL = "com.timmy.clash-verge-traffic-ledger"
@@ -38,6 +40,7 @@ def build_launchd_plist(
     max_backoff: float = 30.0,
     secret_file: str | None = None,
     raw_budget_mib: int | None = None,
+    raw_days: int | None = None,
 ) -> bytes:
     arguments = [
         python,
@@ -53,6 +56,8 @@ def build_launchd_plist(
         "--controller",
         controller,
     ]
+    if raw_days is not None:
+        arguments.extend(["--raw-days", str(validate_raw_days(raw_days))])
     if raw_budget_mib is not None:
         if raw_budget_mib <= 0:
             raise ValueError("Raw budget must be positive")
