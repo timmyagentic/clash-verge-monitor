@@ -19,6 +19,8 @@ def capabilities() -> dict[str, Any]:
     return envelope(
         "capabilities",
         {
+            "observation": {"default": "passive", "sampler_reads": ["/connections"],
+                            "manual_controller_check": "health --check-controller"},
             "commands": READ_COMMANDS + ["maintenance", "backup", "restore", "retention", "migrate"],
             "read_only_commands": READ_COMMANDS,
             "database_schema_version": DATABASE_SCHEMA_VERSION,

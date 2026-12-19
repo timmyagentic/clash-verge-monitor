@@ -114,6 +114,7 @@ class HealthTests(unittest.TestCase):
                 ControllerConfig(),
                 now=now,
                 max_sample_age_seconds=120,
+                check_controller=True,
                 controller_probe=lambda config: {
                     "reachable": True,
                     "version": {"version": "test"},
@@ -141,6 +142,7 @@ class HealthTests(unittest.TestCase):
                 path,
                 ControllerConfig(),
                 now=datetime(2026, 7, 20, 12, 0, tzinfo=timezone.utc),
+                check_controller=True,
                 controller_probe=unavailable_controller,
                 service_state_reader=lambda label: "not loaded",
             )
@@ -163,6 +165,7 @@ class HealthTests(unittest.TestCase):
                 path,
                 ControllerConfig(),
                 now=datetime(2026, 7, 19, 12, 1, tzinfo=timezone.utc),
+                check_controller=True,
                 controller_probe=lambda config: {
                     "reachable": True,
                     "version": {"version": "test"},

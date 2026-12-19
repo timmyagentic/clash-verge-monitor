@@ -6,6 +6,8 @@ runtime.
 
 ## [Unreleased]
 
+- Default health and Agent health to passive local evidence. Require explicit opt-in for a live controller check and label the dashboard as passive.
+
 - Reconcile core counters and process attribution, protect reused connection IDs and remote sources, and expose read-only storage previews and opt-in raw-detail budgets.
 
 - Add path and attribution queries. Keep configured dialers separate from observed chains and retain them only with raw samples.

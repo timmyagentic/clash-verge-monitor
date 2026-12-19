@@ -58,13 +58,18 @@ def build_parser() -> argparse.ArgumentParser:
     explore.add_argument('--offset', type=int, default=0)
     explore.add_argument('--sort', choices=['total','upload','download','time'], default='total')
 
-    health = commands.add_parser("health", help="Check installation, sampler, database, and controller")
+    health = commands.add_parser("health", help="Read local health; contact the controller only by explicit request")
     add_runtime_args(health)
     health.add_argument("--controller", default=None)
     health.add_argument("--secret-file", default=None)
     health.add_argument("--service-label", default=None)
     health.add_argument("--max-sample-age", type=float, default=180.0)
-    health.add_argument("--no-controller-check", action="store_true")
+    checks = health.add_mutually_exclusive_group()
+    checks.add_argument("--check-controller", action="store_true",
+                        help="Manually read controller version and active connections once")
+    checks.add_argument("--no-controller-check", action="store_false", dest="check_controller",
+                        help="Use local sampler records only (default)")
+    health.set_defaults(check_controller=False)
     health.add_argument("--no-service-check", action="store_true")
 
     audit = commands.add_parser("audit", help="Audit a recent window")
@@ -157,10 +162,10 @@ def core_arguments(args: argparse.Namespace, database: Path) -> list[str]:
                 str(args.max_sample_age),
             ]
         )
-        if args.secret_file:
+        if args.check_controller and args.secret_file:
             values.extend(["--secret-file", str(Path(args.secret_file).expanduser().resolve())])
-        if args.no_controller_check:
-            values.append("--no-controller-check")
+        # Installed older runtimes contacted the controller unless opted out.
+        values.append("--check-controller" if args.check_controller else "--no-controller-check")
         if args.no_service_check:
             values.append("--no-service-check")
     elif args.command == 'accounting':

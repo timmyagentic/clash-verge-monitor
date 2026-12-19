@@ -143,7 +143,7 @@ def render_overview(store, date: str, view: str = "overview", route: str = "") -
     title = "历史记录" if view == "history" else "流量概览"
     badge = "历史数据" if end < today else "今日"
     timecontrols = f'<form class="date-form"><input type="hidden" name="view" value="{view}"><input type="hidden" name="route" value="{escape(route)}"><label class="date-control">{icon("calendar")}<input aria-label="选择日期" type="date" name="date" value="{date}" max="{today.isoformat()}"></label><button class="date-submit" type="submit">查看</button></form>'
-    header = f'<header class="top"><div><div class="title-row"><h1>{title}</h1><span class="badge">{badge}</span></div><p>查看流量使用趋势与应用分布</p></div><div class="top-right"><span class="today">{today.strftime("%Y-%m-%d")} · 本机时区</span>{timecontrols}<a class="state {status_class}" href="#collection">{icon("circle-check" if data["healthy"] else "alert-circle")}<span>{data["status"]} · 最后记录 {latest_label}</span></a></div></header>'
+    header = f'<header class="top"><div><div class="title-row"><h1>{title}</h1><span class="badge">{badge}</span></div><p>被动采集 · 只记录已有连接，不发起测速</p></div><div class="top-right"><span class="today">{today.strftime("%Y-%m-%d")} · 本机时区</span>{timecontrols}<a class="state {status_class}" href="#collection">{icon("circle-check" if data["healthy"] else "alert-circle")}<span>{data["status"]} · 最后记录 {latest_label}</span></a></div></header>'
     metric_value = lambda key: (
         number(data["total"][key])
         if data["total"]["total_bytes"] or data["coverage"]["status"] != "unknown"
@@ -188,7 +188,7 @@ def render_overview(store, date: str, view: str = "overview", route: str = "") -
         "partial": "部分时段有采样记录",
         "complete": "采样覆盖完整",
     }[data["coverage"]["status"]]
-    collection = f'<details id="collection" class="collection"><summary>{icon("chevron-down")}<span>采集详情</span><small>{coverage}</small></summary><div class="collection-body"><p>最近流量：{escape(latest or "暂无")}。{coverage}；没有心跳的历史时段无法确认是否持续采集。</p><p>统计包含 Clash 接管的流量，代理与直连可单独查看。连接轮询可能漏计短连接，结果不等同服务端账单。</p><p>明细保留：{"完整" if data["retained_detail"]["status"] == "complete" else "部分缺失"}。<a href="/api/audit?end={date}">查看最近 7 天审计证据</a></p></div></details>'
+    collection = f'<details id="collection" class="collection"><summary>{icon("chevron-down")}<span>采集详情</span><small>{coverage}</small></summary><div class="collection-body"><p>最近心跳或流量记录：{escape(latest or "暂无")}。{coverage}；没有心跳的历史时段无法确认是否持续采集。</p><p>统计包含 Clash 接管的流量，代理与直连可单独查看。连接轮询可能漏计短连接，结果不等同服务端账单。</p><p>明细保留：{"完整" if data["retained_detail"]["status"] == "complete" else "部分缺失"}。<a href="/api/audit?end={date}">查看最近 7 天审计证据</a></p></div></details>'
     return shell(
         date,
         view,

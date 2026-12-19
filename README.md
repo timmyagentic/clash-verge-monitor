@@ -41,6 +41,10 @@ In a source checkout, pass `run --profile /absolute/path/to/profile.json` to cap
 
 Use `explore --start YYYY-MM-DD --end YYYY-MM-DD --by path` for observed and configured paths, or `--by attribution --process unknown` for unattributed destinations grouped by transport. Both groupings require raw detail. Old ledgers remain readable with null configured paths. Re-run audit after moving to policy v4.
 
+## Passive operation
+
+The sampler reads existing Mihomo connections via `/connections`. It never runs node delay tests, fetches third-party sites, or changes selections. Dashboard requests, reports and default `health` read local evidence only. A fresh heartbeat confirms a recent sample, not current controller reachability. `doctor` and `health --check-controller` are manual diagnostics only. These issue one controller version read and one connection snapshot, without external speed tests. The legacy `--no-controller-check` flag remains supported.
+
 ## Agent queries
 
 The primary machine interface is the bundled
@@ -136,7 +140,7 @@ the same release tag.
 python3 -m venv .venv
 . .venv/bin/activate
 python -m pip install -e .
-python -m clash_verge_monitor doctor
+python -m clash_verge_monitor health --no-controller-check
 python -m clash_verge_monitor run --interval 1
 python -m clash_verge_monitor today
 ```
@@ -146,7 +150,7 @@ By default the database is created at `data/ledger.sqlite` under the current wor
 ## Commands
 
 ```bash
-python -m clash_verge_monitor doctor
+python -m clash_verge_monitor health --no-controller-check
 python -m clash_verge_monitor run --interval 1 --database data/ledger.sqlite
 python -m clash_verge_monitor today --database data/ledger.sqlite
 python -m clash_verge_monitor export --date 2026-07-02 --format markdown --output report.md

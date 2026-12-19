@@ -222,10 +222,10 @@ def command_health(args: argparse.Namespace) -> int:
     try:
         data, warnings, next_actions = inspect_health(
             args.database,
-            controller_config_from_args(args),
+            controller_config_from_args(args) if args.check_controller else ControllerConfig(),
             service_label=None if args.no_service_check else (args.service_label or installed_service_label()),
             max_sample_age_seconds=args.max_sample_age,
-            check_controller=not args.no_controller_check,
+            check_controller=args.check_controller,
         )
     except Exception as exc:
         return _machine_error(
@@ -238,7 +238,7 @@ def command_health(args: argparse.Namespace) -> int:
         )
     result = envelope("health", data, warnings=warnings, next_actions=next_actions)
     result['query'] = {'max_sample_age_seconds': args.max_sample_age,
-                       'check_controller': not args.no_controller_check,
+                       'check_controller': args.check_controller,
                        'check_service': not args.no_service_check}
     # Health already reports the chosen database and heartbeat, including failures.
     from .agent_api import provenance
@@ -521,13 +521,18 @@ def build_parser() -> argparse.ArgumentParser:
     anomalies.add_argument("--spike-multiplier", type=float, default=3.0)
     anomalies.set_defaults(func=command_anomalies)
 
-    health = subparsers.add_parser("health", help="Print machine-readable runtime health")
+    health = subparsers.add_parser("health", help="Read local sampler and ledger health without contacting the controller by default")
     add_controller_args(health)
     add_database_arg(health)
     add_json_arg(health)
     health.add_argument("--service-label", default=None)
     health.add_argument("--max-sample-age", type=float, default=180.0)
-    health.add_argument("--no-controller-check", action="store_true")
+    checks = health.add_mutually_exclusive_group()
+    checks.add_argument("--check-controller", action="store_true",
+                        help="Manually read controller version and active connections once")
+    checks.add_argument("--no-controller-check", action="store_false", dest="check_controller",
+                        help="Use local sampler records only (default)")
+    health.set_defaults(check_controller=False)
     health.add_argument("--no-service-check", action="store_true")
     health.set_defaults(func=command_health)
 

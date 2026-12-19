@@ -46,7 +46,7 @@ Bootstrap reuses existing legacy installation roots and service identities; if b
 
 ## Audit Traffic
 
-1. Run `health` first and record whether the database is readable, samples are fresh, and the controller is reachable.
+1. Use passive `health` and report database readability and the latest saved heartbeat. Live controller reachability and live process attribution are unverified unless explicitly requested. Never add probes for a routine check, installation, dashboard visit or audit. Only when the user explicitly requests a live controller check, use `health --check-controller` with a supporting runtime. It reads the configured controller once. Never use a node delay endpoint or a third-party test URL.
 2. Run a 7-day audit against a 30-day requested baseline unless the user names another window.
 3. Read `verdict`, `coverage`, `summary`, and cases before drawing a conclusion.
 4. Inspect evidence for the highest-severity relevant case. Do not expand every raw row.
