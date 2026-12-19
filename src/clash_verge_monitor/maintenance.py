@@ -8,6 +8,7 @@ import sqlite3
 import tempfile
 import tomllib
 
+from .accounting import DEFAULT_RAW_DAYS, check_compact_space, retention_impact, storage
 from .locking import writer_lock
 from .store import LedgerStore
 from .telemetry import SCHEMA_VERSION
@@ -72,8 +73,9 @@ def restore_database(source, destination, apply=False):
 
 
 def retention(store, config=None, apply=False, today=None):
+    before = storage(store)
     settings = {
-        "raw_days": 30,
+        "raw_days": before["raw_days"] or DEFAULT_RAW_DAYS,
         "heartbeat_days": 90,
         "event_days": 90,
         "compact": False,
@@ -94,16 +96,15 @@ def retention(store, config=None, apply=False, today=None):
         key: (now - timedelta(days=settings[key])).isoformat()
         for key in ("raw_days", "heartbeat_days", "event_days")
     }
-    from .accounting import check_compact_space, retention_impact, storage
     impact = retention_impact(store, cuts["raw_days"])
     result = {
-        "impact": impact, "storage_before": storage(store),
+        "impact": impact, "storage_before": before,
         "apply": apply,
         "settings": settings,
         "cutoffs": cuts,
         "raw_rows": impact["matching_raw_rows"],
         "preserved": ["daily_process", "daily_host", "hourly_traffic"],
-        "note": "Deleting heartbeats makes old coverage unknown; no automatic scheduled deletion.",
+        "note": "Manual retention can remove coverage. The sampler only rotates raw detail.",
     }
     if apply:
         store._require_writable()

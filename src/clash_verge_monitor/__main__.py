@@ -7,6 +7,7 @@ import sqlite3
 from datetime import datetime
 from pathlib import Path
 
+from .accounting import DEFAULT_RAW_DAYS, validate_raw_days
 from .audit import (
     DEFAULT_BASELINE_DAYS,
     DEFAULT_WINDOW_DAYS,
@@ -44,6 +45,19 @@ from .web import serve_dashboard
 
 DEFAULT_DATABASE = "data/ledger.sqlite"
 DEFAULT_ANOMALY_BYTE_THRESHOLD = 500 * 1024 * 1024
+
+
+def add_raw_days(parser: argparse.ArgumentParser) -> None:
+    def parse_days(value: str) -> int:
+        try:
+            return validate_raw_days(int(value))
+        except ValueError as exc:
+            raise argparse.ArgumentTypeError("expected 1–3650 calendar days") from exc
+
+    parser.add_argument(
+        "--raw-days", type=parse_days, default=DEFAULT_RAW_DAYS,
+        help="Keep this many previous calendar days of raw detail plus today (1–3650, default %(default)s)",
+    )
 
 
 def add_controller_args(parser: argparse.ArgumentParser) -> None:
@@ -131,6 +145,7 @@ def _run_locked(args: argparse.Namespace) -> int:
     budget = args.raw_budget_mib
     store = LedgerStore(args.database, raw_budget_bytes=None if budget is None else budget * 1024**2)
     sampler = Sampler(
+        raw_days=args.raw_days,
         profile=profile,
         client=client,
         store=store,
@@ -414,6 +429,7 @@ def command_install_service(args: argparse.Namespace) -> int:
         max_backoff=args.max_backoff,
         secret_file=secret_file,
         raw_budget_mib=args.raw_budget_mib,
+        raw_days=args.raw_days,
         stdout_path=stdout_path,
         stderr_path=stderr_path,
     )
@@ -484,6 +500,7 @@ def build_parser() -> argparse.ArgumentParser:
     run = subparsers.add_parser("run", help="Poll Mihomo and write byte deltas")
     add_controller_args(run)
     add_database_arg(run)
+    add_raw_days(run)
     run.add_argument("--raw-budget-mib", type=int, help="Pause new raw detail at this used DB size; preserve rollups")
     run.add_argument("--profile", help="Optional local Mihomo JSON/YAML for sample-time dialer context")
     run.add_argument("--interval", type=float, default=1.0, help="Poll interval in seconds")
@@ -593,6 +610,7 @@ def build_parser() -> argparse.ArgumentParser:
     install_service = subparsers.add_parser("install-service", help="Install a launchd sampler service")
     add_controller_args(install_service)
     add_database_arg(install_service)
+    add_raw_days(install_service)
     install_service.add_argument("--interval", type=float, default=1.0)
     install_service.add_argument("--max-backoff", type=float, default=30.0)
     install_service.add_argument("--label", default=None)

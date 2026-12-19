@@ -331,7 +331,7 @@ def render_details(store, date: str, options: dict) -> str:
 
 
 def render_accounting(store, start: str, end: str, preview: bool = False) -> str:
-    from .accounting import retention_impact
+    from .accounting import DEFAULT_RAW_DAYS, retention_impact
 
     validate_range(start, end)
     data = store.accounting(start, end)
@@ -400,8 +400,13 @@ def render_accounting(store, start: str, end: str, preview: bool = False) -> str
     page += f'''<p class="accounting-links"><a href="{unknown_url}">查看未知流量去向 →</a>
       <a href="{path_url}">查看代理链与中转配置 →</a></p>
       <p class="accounting-note">未知进程的字节已计入账本。内核差额只比较同时有两端计数的 {available:,} 个采样区间，可能为负，不能与未知流量相加。覆盖率按时间计算，短连接仍可能漏记。</p>'''
-    cutoff = (Date.today() - timedelta(days=30)).isoformat()
+    days = disk["raw_days"]
+    cutoff = (Date.today() - timedelta(days=days or DEFAULT_RAW_DAYS)).isoformat()
     page += '<section class="space-plan"><h2>明细保留预览</h2>'
+    if days:
+        page += f"<p>采样器保留前 {days} 天和当天的明细，跨日分批清理，历史汇总永久保留。</p>"
+    else:
+        page += f"<p>暂无采样器轮转记录，按默认 {DEFAULT_RAW_DAYS} 天预览。</p>"
     if preview:
         plan = retention_impact(store, cutoff)
         page += f'<p>{cutoff} 之前共有 <b>{plan["matching_raw_rows"]:,}</b> 行明细，文本字段估计 {human_bytes(plan["estimated_text_bytes"])}。估算取自区间两端，不含索引，不代表实际可释放空间。</p>'

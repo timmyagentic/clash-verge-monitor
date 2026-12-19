@@ -2,11 +2,14 @@ from __future__ import annotations
 
 import sys
 import copy
+import logging
 import math
+import sqlite3
 import time
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Callable, Iterable
 
+from .accounting import DEFAULT_RAW_DAYS, validate_raw_days
 from .client import MihomoClient
 from .paths import Profile
 from .models import ConnectionSnapshot, ProcessLookup, TrafficDelta
@@ -104,11 +107,15 @@ class Sampler:
         max_backoff: float = 30.0,
         process_lookup_factory: Callable[[], ProcessLookup] = capture_process_lookup,
         profile: Profile | None = None,
+        raw_days: int = DEFAULT_RAW_DAYS,
     ) -> None:
         if not math.isfinite(interval) or interval <= 0:
             raise ValueError("interval must be positive")
         if not math.isfinite(max_backoff) or max_backoff < interval:
             raise ValueError("max_backoff must be at least the polling interval")
+        self.raw_days = validate_raw_days(raw_days)
+        self._rotated_day = None
+        self._retry_rotation_at = None
         self.profile = profile
         self.client = client
         self.store = store
@@ -166,7 +173,24 @@ class Sampler:
         self.last_success = timestamp
         self.last_identity = identity
         self.last_totals = totals
+        self._rotate_raw(timestamp)
         return len(deltas)
+
+    def _rotate_raw(self, now: datetime) -> None:
+        # Run under the sampler's existing writer lock, after the sample commits.
+        if self._rotated_day == now.date() or not hasattr(self.store, "rotate_raw"):
+            return
+        if self._retry_rotation_at and now < self._retry_rotation_at:
+            return
+        try:
+            if self.store.rotate_raw(now.date(), self.raw_days):
+                self._rotated_day = now.date()
+            self._retry_rotation_at = None
+        except sqlite3.Error as exc:
+            self._retry_rotation_at = now + timedelta(minutes=1)
+            logging.getLogger(__name__).warning(
+                "Raw retention failed (%s), retrying in one minute", type(exc).__name__
+            )
 
     def run_forever(
         self,

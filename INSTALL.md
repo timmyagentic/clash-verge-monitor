@@ -22,6 +22,14 @@ move, rebuild, prune, compact or reset a ledger. Keep the installation checkpoin
 and prior runtime for recovery. Do not modify Clash configuration, TUN, proxy
 selectors, system proxy settings, router rules or unrelated services.
 
+Check whether the selected release supports `--raw-days` before loading it.
+With built-in rotation, the sampler keeps today and 14 previous local calendar
+days by default. Review the cutoff in advance and back up older detail if needed.
+Pass `--raw-days N` (1–3650) to `bootstrap.py install` to set a different window.
+Later installs inherit the saved value. Installation and migration do not prune
+the database. The first successful sample begins deleting expired detail in
+batches. Keep the sampler running for catch-up after downtime.
+
 ## 2. Download one verified stable release
 
 Resolve `https://api.github.com/repos/timmyagentic/clash-verge-monitor/releases/latest`
@@ -101,8 +109,8 @@ report idle-heartbeat verification separately when no traffic occurs. Close the
 installation terminal and check the services and fresh heartbeat again. Do not
 claim reboot or sleep/wake verification without performing those checks.
 
-For upgrades, compare pre-upgrade rows and completed-date aggregates to ensure
-history was preserved; new sampling rows may grow naturally. If verification fails,
+For upgrades, compare retained raw rows and all completed-date aggregates.
+Account for expired detail separately; new sampling rows may grow naturally. If verification fails,
 use the documented checkpoint recovery workflow and retain the original ledger.
 
 ## 5. Completion

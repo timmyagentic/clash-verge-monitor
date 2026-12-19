@@ -68,7 +68,16 @@ Read [anomaly-policy.md](references/anomaly-policy.md) when explaining threshold
 
 ## Maintenance And Uninstall
 
-Keep maintenance read-only until the user confirms a specific mutation. Show row counts and preserved rollups first. Prefer compaction when file-space recovery is required: it retains daily aggregates, deletes the selected raw evidence, and runs SQLite `VACUUM`.
+The sampler in this source version rotates raw detail after the first successful
+sample on startup and each new local day. It keeps the previous 14 days plus
+today by default. Check the selected runtime's support for `--raw-days` before
+loading it. Review the cutoff and preserve any needed older evidence. Bootstrap
+install accepts `--raw-days N` (1–3650) and inherits a previous choice. The
+sampler preserves all daily and hourly history, heartbeats and events. Avoid
+scheduling a second maintenance job. Manual retention TOML settings apply to
+one command only.
+
+Keep manual maintenance read-only until the user confirms a specific mutation. Show row counts and preserved rollups first. Prefer compaction when file-space recovery is required: it retains daily aggregates, deletes the selected raw evidence, and runs SQLite `VACUUM`.
 
 ```bash
 python3 scripts/monitor.py maintain --before <YYYY-MM-DD> --mode compact --dry-run --pretty
@@ -84,7 +93,7 @@ python3 scripts/bootstrap.py uninstall --apply --pretty
 
 ## Safety Rules
 
-- Never modify Clash rules, close connections, block a process, or delete ledger data automatically.
+- Never modify Clash rules, close connections, block a process, or initiate extra deletion outside the configured sampler policy without approval.
 - Never put a controller secret in shell history, plist arguments, logs, or JSON. Use `MIHOMO_SECRET` interactively or a mode-600 secret file for services.
 - Never treat high traffic alone as malicious behavior.
 - Never claim historical `unknown` traffic can be retroactively attributed.

@@ -6,7 +6,11 @@ runtime.
 
 ## [Unreleased]
 
-## [0.3.4] - 2026-12-19
+- Rotate raw connection detail in the sampler. Keep the previous 14 calendar days
+  plus today by default, configure the window with `--raw-days`, and preserve
+  hourly and daily history indefinitely.
+
+- Default health and Agent health to passive local evidence. Require explicit opt-in for a live controller check and label the dashboard as passive.
 
 ### Added
 

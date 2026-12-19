@@ -35,7 +35,7 @@ within the `0.3.x` line. See [the reliability guide](docs/reliability.md).
 
 ## Path evidence
 
-Use the **采集与存储** view or `accounting --start YYYY-MM-DD --end YYYY-MM-DD` to reconcile byte counters, process evidence and disk use. See [retention, limits and backup behavior](docs/reliability.md) before enabling an optional raw-detail budget. There is no automatic deletion.
+Use the **采集与存储** view or `accounting --start YYYY-MM-DD --end YYYY-MM-DD` to reconcile byte counters, process evidence and disk use. See [retention, limits and backup behavior](docs/reliability.md) before enabling an optional raw-detail budget. The sampler in this checkout automatically rotates raw connection detail.
 
 In a source checkout, pass `run --profile /absolute/path/to/profile.json` to capture optional local dialer context. YAML profiles require PyYAML in the sampler interpreter. Choose the active file corresponding to the monitored controller. Only explicit static proxy names and dialer relationships are used. The profile cannot establish which hops an existing socket actually used. The default sampler remains independent of profile files.
 
@@ -63,6 +63,21 @@ an upgraded installation; `--runtime-source` opts into a checkout without changi
 the sampler. See the [machine contract](.agents/skills/clash-verge-monitor/references/output-contract.md)
 for empty/missing data states, error codes, HTTP compatibility, and live-read limits.
 
+## Raw history
+
+By default the sampler keeps **today and the previous 14 local calendar days**.
+For example, on December 19 it keeps December 5 onward. Daily and hourly
+aggregates stay available indefinitely. Set `--raw-days 30` on `run`,
+`install-service` or the bundled Skill's `bootstrap.py install` to keep a longer
+window. The supported range is 1–3650. Bootstrap remembers the choice on upgrade.
+
+The first successful sample after startup or a date change starts a sweep.
+Each sample removes at most 4,096 expired rows until caught up, including
+associated path evidence. SQLite reuses the resulting free pages. There is no
+additional service, scheduled task or automatic VACUUM. Back up any older raw
+history you need before starting the new sampler. The storage view shows the
+last recorded policy and offers a read-only estimate.
+
 ## Release status
 
 The stable release is [`v0.3.4`](https://github.com/timmyagentic/clash-verge-monitor/releases/tag/v0.3.4).
@@ -77,7 +92,7 @@ and [the release process](docs/releasing.md).
 
 Publication, source and installation are checked separately. Use bootstrap status
 and health to inspect this Mac. Upgrading an existing schema v2 candidate adopts
-the same database without deleting or rebuilding its history.
+the same database. Once sampling resumes, the configured raw history window applies.
 
 ## Why this project exists
 
@@ -166,7 +181,7 @@ python -m clash_verge_monitor prune --database data/ledger.sqlite --before 2026-
 python -m clash_verge_monitor compact --database data/ledger.sqlite --before 2026-07-01 --dry-run
 ```
 
-Every raw-retention command defaults to a preview. It mutates the ledger only
+Manual maintenance commands default to a preview. They mutate the ledger only
 when the same reviewed cutoff is rerun with `--apply`.
 
 For HTTP controller mode:

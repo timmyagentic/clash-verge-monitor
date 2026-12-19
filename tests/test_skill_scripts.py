@@ -132,8 +132,19 @@ class BootstrapScriptTests(unittest.TestCase):
 
             self.assertEqual(completed.returncode, 0)
             self.assertTrue(document["data"]["dry_run"])
+            self.assertEqual(document["data"]["plan"]["raw_days"], 14)
             self.assertFalse(app_root.exists())
             self.assertFalse(launch_agents.exists())
+
+    def test_install_rejects_invalid_raw_days_before_writing(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / "ledger"
+            proc, result = run_json(BOOTSTRAP, "install", "--source", ROOT,
+                                    "--app-root", root, "--launch-agents-dir", Path(tmp) / "agents",
+                                    "--raw-days", "0")
+            self.assertNotEqual(proc.returncode, 0)
+            self.assertFalse(result["ok"])
+            self.assertFalse(root.exists())
 
     def test_install_is_idempotent_and_copied_skill_uses_stable_runtime(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -162,7 +173,7 @@ class BootstrapScriptTests(unittest.TestCase):
                 sys.executable,
             ]
 
-            first, first_document = run_json(BOOTSTRAP, *arguments, "--raw-budget-mib", "1024")
+            first, first_document = run_json(BOOTSTRAP, *arguments, "--raw-budget-mib", "1024", "--raw-days", "22")
             second, second_document = run_json(BOOTSTRAP, *arguments)
 
             self.assertEqual(first.returncode, 0, first.stderr)
@@ -182,6 +193,9 @@ class BootstrapScriptTests(unittest.TestCase):
             self.assertNotIn(str(ROOT / ".venv"), plist_bytes.decode("utf-8"))
             self.assertNotIn("super-secret", plist_bytes.decode("utf-8"))
             self.assertIn(str(secret_file.resolve()), plist["ProgramArguments"])
+            self.assertEqual(second_manifest["raw_days"], 22)
+            argv = plist["ProgramArguments"]
+            self.assertEqual(argv[argv.index("--raw-days") + 1], "22")
             self.assertEqual(second_manifest["raw_budget_mib"], 1024)
             self.assertIn("--raw-budget-mib", plist["ProgramArguments"])
 

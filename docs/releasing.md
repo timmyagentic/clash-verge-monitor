@@ -58,7 +58,7 @@ gh release download v0.3.3 --repo timmyagentic/clash-verge-monitor --dir /absolu
 python3 .agents/skills/clash-verge-monitor/scripts/bootstrap.py install --source "$PWD" --database /absolute/existing/ledger.sqlite --dry-run --pretty
 ```
 
-确认 `database_action=adopt_existing`、schema 2、控制器/采样间隔/监听范围正确。切换前记录原始明细最大 ID、行数、内容校验和和已结束日期汇总。升级仅切换运行时，保留原库、旧运行时、安装清单/plist checkpoint 和日志；不执行 retention、prune、compact、VACUUM 或历史重建。
+确认 `database_action=adopt_existing`、schema 2、控制器/采样间隔/监听范围正确。切换前记录原始明细最大 ID、行数、内容校验和和已结束日期汇总。升级仅切换运行时，保留原库、旧运行时、安装清单/plist checkpoint 和日志；安装和迁移不执行 retention、prune、compact、VACUUM 或历史重建。启动前确认保留天数并备份需要留存的旧明细。采样器会分批轮转过期明细，升级验收应对比保留窗口内的明细和全部历史汇总。
 
 ```sh
 python3 .agents/skills/clash-verge-monitor/scripts/bootstrap.py install --source "$PWD" --database /absolute/existing/ledger.sqlite --load --pretty

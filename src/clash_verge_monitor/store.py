@@ -8,11 +8,17 @@ import sqlite3
 from pathlib import Path
 from typing import Any, Iterable
 
+from .accounting import (
+    accounting as accounting_report,
+    check_compact_space,
+    detail_allowed,
+    validate_raw_days,
+)
 from .models import TrafficDelta
-from .accounting import accounting as accounting_report, check_compact_space, detail_allowed
-
-
 from .telemetry import TelemetryStore, route_kind, SCHEMA_VERSION
+
+
+RAW_PRUNE_BATCH = 4096
 
 
 class LedgerStore(TelemetryStore):
@@ -253,6 +259,26 @@ class LedgerStore(TelemetryStore):
                 (date,),
             ).fetchone()
         return int(row["count"])
+
+    def rotate_raw(self, today: Date, days: int) -> bool:
+        """Delete one indexed batch. Return True when this day's sweep is complete."""
+        self._require_writable()
+        cutoff = (today - timedelta(days=validate_raw_days(days))).isoformat()
+        with closing(self.connect()) as db, db:
+            # A dashboard reader should not hold up the next controller sample.
+            db.execute("PRAGMA busy_timeout = 100")
+            db.execute("""CREATE TABLE IF NOT EXISTS raw_retention (
+                id INTEGER PRIMARY KEY CHECK(id=1), days INTEGER NOT NULL)""")
+            db.execute("""INSERT INTO raw_retention VALUES(1, ?)
+                ON CONFLICT(id) DO UPDATE SET days=excluded.days
+                WHERE days != excluded.days""", (days,))
+            deleted = db.execute("""
+                DELETE FROM traffic_deltas WHERE id IN (
+                    SELECT id FROM traffic_deltas WHERE date < ?
+                    ORDER BY date, ts LIMIT ?
+                )
+            """, (cutoff, RAW_PRUNE_BATCH)).rowcount
+            return deleted < RAW_PRUNE_BATCH
 
     def delete_raw_before(self, date: str) -> int:
         self._require_writable()
