@@ -10,7 +10,7 @@ argparse usage text for invalid arguments.
 ```json
 {
   "schema_version": "1",
-  "runtime": {"name": "clash-verge-monitor", "version": "0.3.5"},
+  "runtime": {"name": "clash-verge-monitor", "version": "0.3.6"},
   "ok": true,
   "operation": "audit",
   "generated_at": "2026-07-19T10:00:00+00:00",
@@ -147,6 +147,19 @@ The `path` grouping adds `observed_chain` (Mihomo order), `configured_path` (fir
 ## Accounting
 
 The read-only `accounting` command and `/api/accounting?start=YYYY-MM-DD&end=YYYY-MM-DD` compare all routes. `recorded_bytes = known_bytes + unknown_bytes`. The signed `meter.difference_bytes` is null without comparable intervals. `source_bytes` reports method totals for new records only. Older records contribute to `source_not_recorded_bytes`. `summary_only_bytes` counts traffic intentionally recorded without detail under a storage budget. The storage section describes current space and the last written budget, regardless of the query range. `--breakdown` requests a CLI-only scan of indexed table sizes, which may report unsupported.
+
+### Storage and sampling limits (v0.3.6)
+
+Read `capabilities.data.limits` for response, interval and reserve thresholds.
+`storage.write_mode` describes current policy (full, summary_only, paused).
+`pressure_reason` is null, raw_budget, low_disk, critical_disk or space_unknown.
+Space checks use the ledger volume. A null free-byte count means unknown.
+`raw_budget_bytes` is the last recorded budget. Absent overrides use 4096 MiB.
+`detail_omissions` contains day, reason, omitted_rows and omitted_bytes from new
+writes only. A large batch can exceed its budget on its own even if the next
+batch would fit. The historical summary_only_bytes count remains authoritative.
+A paused sample contributes no heartbeat. Check coverage after recovery.
+ControllerResponseError means an incomplete or oversized response was rejected.
 
 ### Passive health
 

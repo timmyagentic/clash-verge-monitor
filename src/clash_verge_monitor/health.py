@@ -102,6 +102,7 @@ def inspect_health(
         "fresh": False,
         "rollup_bounds": {"first_date": None, "last_date": None},
     }
+    paused = False
     if path.is_file():
         try:
             store = LedgerStore(path, read_only=True)
@@ -113,8 +114,17 @@ def inspect_health(
             database_data['coverage'] = store.coverage(timestamp.astimezone().date().isoformat(), timestamp.astimezone().date().isoformat(), now=timestamp.astimezone())
             day = timestamp.astimezone().date().isoformat()
             database_data['accounting'] = store.accounting(day, day)
-            if database_data['accounting']['storage']['detail_over_budget']:
+            disk = database_data["accounting"]["storage"]
+            paused = disk["write_mode"] == "paused"
+            if paused:
+                warnings.append(warning_item("storage_paused", "Sampling paused for disk protection.",
+                                             reason=disk["pressure_reason"]))
+            elif disk["pressure_reason"] == "low_disk":
+                warnings.append(warning_item("low_disk", "Low disk space. Retaining only rollups."))
+            elif disk["detail_over_budget"]:
                 warnings.append(warning_item("raw_budget_reached", "Raw detail paused at the configured budget. Rollups continue."))
+            if database_data["accounting"]["summary_only_bytes"]:
+                warnings.append(warning_item("summary_only", "Some traffic today has rollups but no raw detail."))
             database_data['last_traffic_age_seconds'] = _sample_age(latest_sample, timestamp)
             database_data.update(
                 {
@@ -194,7 +204,7 @@ def inspect_health(
     audit_ready = bool(database_data["readable"] and database_data["rollup_bounds"]["last_date"])
     service_ready = not service_label or sampler_data["state"] == "running"
     controller_ready = not check_controller or controller_data["reachable"] is True
-    sampling_ready = bool(database_data["fresh"] and service_ready and controller_ready)
+    sampling_ready = bool(not paused and database_data["fresh"] and service_ready and controller_ready)
     if sampling_ready and attribution_ready is not False:
         status = "healthy"
     elif audit_ready:

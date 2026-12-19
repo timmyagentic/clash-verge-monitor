@@ -8,6 +8,32 @@ import sqlite3
 
 
 DEFAULT_RAW_DAYS = 14
+DEFAULT_RAW_BUDGET = 4 * 1024**3
+DETAIL_RESERVE = 4 * 1024**3
+CRITICAL_RESERVE = 1024**3
+
+
+class StoragePaused(OSError):
+    """Do not attempt even a heartbeat on a critically low volume."""
+
+
+def available_space(directory) -> int | None:
+    try:
+        return shutil.disk_usage(directory).free
+    except OSError:
+        return None
+
+
+def storage_reason(available: int | None, used: int, budget: int) -> str | None:
+    if available is None:
+        return "space_unknown"
+    if available < CRITICAL_RESERVE:
+        return "critical_disk"
+    if available < DETAIL_RESERVE:
+        return "low_disk"
+    if used >= budget:
+        return "raw_budget"
+    return None
 
 
 def validate_raw_days(days: int) -> int:
@@ -23,12 +49,22 @@ def allocation(db: sqlite3.Connection) -> tuple[int, int]:
     return size * pages, size * free
 
 
-def detail_allowed(db: sqlite3.Connection, rows, budget: int | None) -> bool:
-    """Check once per sample. Keep all aggregates even when raw detail is paused."""
-    if not rows:
-        return False
+def record_accounting(db: sqlite3.Connection, rows, budget: int, reason: str | None) -> None:
+    """Keep omissions and rollups in the same transaction as the heartbeat."""
+    if reason:
+        db.execute("""CREATE TABLE IF NOT EXISTS detail_omissions (
+            day TEXT, reason TEXT, omitted_rows INTEGER NOT NULL, omitted_bytes INTEGER NOT NULL,
+            PRIMARY KEY(day, reason))""")
+        counts = Counter(r.date for r in rows)
+        amounts = Counter()
+        for r in rows:
+            amounts[r.date] += r.upload_bytes + r.download_bytes
+        for day, count in counts.items():
+            db.execute("""INSERT INTO detail_omissions VALUES(?,?,?,?)
+                ON CONFLICT(day,reason) DO UPDATE SET omitted_rows=omitted_rows+excluded.omitted_rows,
+                omitted_bytes=omitted_bytes+excluded.omitted_bytes""",
+                       (day, reason, count, amounts[day]))
     allocated, free = allocation(db)
-    keep = budget is None or allocated - free < budget
     groups = Counter()
     for r in rows:
         groups[r.date, r.owner_source] += r.upload_bytes + r.download_bytes
@@ -36,12 +72,11 @@ def detail_allowed(db: sqlite3.Connection, rows, budget: int | None) -> bool:
         db.execute("""INSERT INTO ownership_daily VALUES(?,?,?,?)
             ON CONFLICT(day,source) DO UPDATE SET bytes=bytes+excluded.bytes,
             summary_only=summary_only+excluded.summary_only""",
-                   (day, source, amount, 0 if keep else amount))
+                   (day, source, amount, amount if reason else 0))
     db.execute("""INSERT INTO storage_days VALUES(?,?,?,?)
         ON CONFLICT(day) DO UPDATE SET allocated=excluded.allocated,
         reusable=excluded.reusable,budget=excluded.budget""",
                (rows[-1].date, allocated, free, budget))
-    return keep
 
 
 def storage(store) -> dict:
@@ -64,11 +99,18 @@ def storage(store) -> dict:
         first, last = samples[-1], samples[0]
         elapsed = (date.fromisoformat(last["day"]) - date.fromisoformat(first["day"])).days
         growth = round((last["allocated"] - first["allocated"]) / elapsed)
-    available = shutil.disk_usage(store.path.parent).free
+    available = available_space(store.path.resolve().parent)
+    reason = storage_reason(available, used, budget or DEFAULT_RAW_BUDGET)
+    paused = reason in ("critical_disk", "space_unknown")
     return {
         "raw_days": raw_days,
+        "write_mode": "paused" if paused else ("summary_only" if reason else "full"),
+        "pressure_reason": reason,
+        "detail_reserve_bytes": DETAIL_RESERVE,
+        "critical_reserve_bytes": CRITICAL_RESERVE,
+        "default_raw_budget_bytes": DEFAULT_RAW_BUDGET,
         "compact_headroom_bytes": 2 * allocated,
-        "compact_space_ok": available >= 2 * allocated,
+        "compact_space_ok": available is not None and available >= 2 * allocated,
         "allocated_bytes": allocated, "reusable_bytes": free, "used_bytes": used,
         "filesystem_free_bytes": available,
         "raw_budget_bytes": budget, "last_write_date": samples[0]["day"] if samples else None,
@@ -107,6 +149,10 @@ def accounting(store, start: str, end: str) -> dict:
             FROM daily_process WHERE date BETWEEN ? AND ?""", (start, end)).fetchone()
         sources = {}
         suppressed = 0
+        omissions = []
+        if store.has_table("detail_omissions"):
+            omissions = [dict(r) for r in c.execute("""SELECT * FROM detail_omissions
+                WHERE day BETWEEN ? AND ? ORDER BY day,reason""", (start, end))]
         if store.has_table("ownership_daily"):
             for source, amount, omitted in c.execute("""SELECT source,sum(bytes),sum(summary_only)
                     FROM ownership_daily WHERE day BETWEEN ? AND ? GROUP BY source""", (start,end)):
@@ -117,7 +163,7 @@ def accounting(store, start: str, end: str) -> dict:
         "unknown_bytes": unknown, "known_bytes": total - unknown,
         "unknown_ratio": unknown / total if total else None,
         "source_bytes": sources, "source_not_recorded_bytes": max(0, total - sum(sources.values())),
-        "summary_only_bytes": suppressed, "meter": store.meter_comparison(start, end),
+        "detail_omissions": omissions, "summary_only_bytes": suppressed, "meter": store.meter_comparison(start, end),
         "storage": storage(store),
     }
 

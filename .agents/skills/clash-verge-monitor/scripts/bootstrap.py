@@ -6,6 +6,7 @@ import hashlib
 import sqlite3
 from contextlib import closing
 import json
+import math
 import os
 import plistlib
 import shutil
@@ -49,7 +50,7 @@ def build_parser() -> argparse.ArgumentParser:
     install.add_argument("--secret-file", default=None)
     install.add_argument("--raw-days", type=int,
                          help="Keep previous calendar days plus today (1–3650, inherits on upgrade, default 14)")
-    install.add_argument("--raw-budget-mib", type=int, help="Preserve the previous raw detail budget unless specified; 0 removes it")
+    install.add_argument("--raw-budget-mib", type=int, help="Preserve the previous raw detail budget unless specified; 0 restores the 4096 MiB default")
     install.add_argument("--interval", type=float, default=1.0)
     install.add_argument("--max-backoff", type=float, default=30.0)
     install.add_argument("--host", default="127.0.0.1")
@@ -414,8 +415,10 @@ def command_rollback(args: argparse.Namespace) -> int:
 def command_install(args: argparse.Namespace) -> int:
     try:
         source = validate_source(discover_source(args.source))
-        if args.interval <= 0 or args.max_backoff < args.interval:
-            raise ValueError("max backoff must be at least the positive polling interval")
+        if not math.isfinite(args.interval) or args.interval < 1:
+            raise ValueError("interval must be finite and at least 1 second")
+        if not math.isfinite(args.max_backoff) or args.max_backoff < args.interval:
+            raise ValueError("max backoff must be finite and at least the polling interval")
         secret_file = validate_secret_file(args.secret_file)
         app_root = absolute(args.app_root)
         launch_agents_dir = absolute(args.launch_agents_dir)

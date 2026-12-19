@@ -6,6 +6,24 @@ runtime.
 
 ## [Unreleased]
 
+## [0.3.6] - 2026-12-20
+
+### Before upgrading
+
+Keep existing settings and schema v2 ledgers. Polling now requires at least
+one second. The existing rotation policy still keeps today plus the previous
+14 local days by default. No new cleanup or compaction is introduced.
+
+### Added
+
+- Default raw detail to a 4096 MiB used-page budget. Preserve custom budgets.
+  Roll back oversized detail batches without losing hourly and daily totals.
+- Below 4 GiB free on the ledger volume, keep rollups only. Below 1 GiB
+  or when space is unknown, pause sampling and resume with a new baseline.
+  The storage view and accounting API report skipped detail and reasons.
+- Reject controller responses over 8 MiB or shorter than advertised.
+  Use the same bounds for local sockets and HTTP. Keep passive defaults.
+
 ## [0.3.5] - 2026-12-19
 
 ### Before upgrading

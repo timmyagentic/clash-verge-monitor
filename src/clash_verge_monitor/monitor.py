@@ -9,7 +9,7 @@ import time
 from datetime import datetime, timedelta
 from typing import Callable, Iterable
 
-from .accounting import DEFAULT_RAW_DAYS, validate_raw_days
+from .accounting import DEFAULT_RAW_DAYS, StoragePaused, validate_raw_days
 from .client import MihomoClient
 from .paths import Profile
 from .models import ConnectionSnapshot, ProcessLookup, TrafficDelta
@@ -98,6 +98,16 @@ class DeltaComputer:
         return deltas
 
 
+MIN_INTERVAL = 1.0
+
+
+def validate_polling(interval: float, max_backoff: float) -> None:
+    if not math.isfinite(interval) or interval < MIN_INTERVAL:
+        raise ValueError("interval must be finite and at least 1 second")
+    if not math.isfinite(max_backoff) or max_backoff < interval:
+        raise ValueError("max_backoff must be finite and at least the polling interval")
+
+
 class Sampler:
     def __init__(
         self,
@@ -109,10 +119,7 @@ class Sampler:
         profile: Profile | None = None,
         raw_days: int = DEFAULT_RAW_DAYS,
     ) -> None:
-        if not math.isfinite(interval) or interval <= 0:
-            raise ValueError("interval must be positive")
-        if not math.isfinite(max_backoff) or max_backoff < interval:
-            raise ValueError("max_backoff must be at least the polling interval")
+        validate_polling(interval, max_backoff)
         self.raw_days = validate_raw_days(raw_days)
         self._rotated_day = None
         self._retry_rotation_at = None
@@ -133,6 +140,8 @@ class Sampler:
         # Commit the baseline only after the database transaction succeeds.
         computer = copy.deepcopy(self.delta_computer)
         try:
+            if isinstance(self.store, LedgerStore):
+                self.store.check_sampling_space()
             snapshots = self.client.connection_snapshots(
                 process_lookup_factory=self.process_lookup_factory
             )
@@ -164,6 +173,8 @@ class Sampler:
             self.delta_computer = DeltaComputer()
             self.last_success = None
             self.last_totals = None
+            if isinstance(exc, StoragePaused):
+                raise  # Neither failures nor skipped intervals may advance the heartbeat.
             if hasattr(self.store, 'record_sample'):
                 self.store.record_sample(timestamp, [], interval=self.interval,
                     error=type(exc).__name__, controller=getattr(self.client,'resolved_controller',''),
@@ -207,6 +218,11 @@ class Sampler:
                 self.sample_once()
                 consecutive_failures = 0
                 delay = max(0.0, self.interval - (monotonic() - started_at))
+            except StoragePaused:
+                if consecutive_failures == 0:
+                    write_error("Storage unavailable or critically low; sampling paused")
+                consecutive_failures += 1
+                delay = self.max_backoff
             except (KeyboardInterrupt, SystemExit):
                 raise
             except Exception as exc:

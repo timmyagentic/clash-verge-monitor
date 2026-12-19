@@ -3,11 +3,12 @@ from __future__ import annotations
 import argparse
 import os
 import sys
+import time
 import sqlite3
 from datetime import datetime
 from pathlib import Path
 
-from .accounting import DEFAULT_RAW_DAYS, validate_raw_days
+from .accounting import DEFAULT_RAW_DAYS, StoragePaused, validate_raw_days
 from .audit import (
     DEFAULT_BASELINE_DAYS,
     DEFAULT_WINDOW_DAYS,
@@ -24,7 +25,7 @@ from .contracts import (
     render_json,
 )
 from .health import inspect_health, summarize_attribution
-from .monitor import Sampler
+from .monitor import Sampler, validate_polling
 from .paths import Profile
 from .locking import writer_lock
 from .process_lookup import capture_process_lookup, lsof_path
@@ -143,7 +144,17 @@ def _run_locked(args: argparse.Namespace) -> int:
     client = build_client(args)
     profile = Profile(Path(args.profile).expanduser()) if args.profile else None
     budget = args.raw_budget_mib
-    store = LedgerStore(args.database, raw_budget_bytes=None if budget is None else budget * 1024**2)
+    # Do not let launchd repeatedly restart a sampler that cannot open its ledger.
+    warned = False
+    while True:
+        try:
+            store = LedgerStore(args.database, raw_budget_bytes=None if budget is None else budget * 1024**2)
+            break
+        except StoragePaused:
+            if not warned:
+                print("Sampling paused until disk space recovers", file=sys.stderr, flush=True)
+                warned = True
+            time.sleep(args.max_backoff)
     sampler = Sampler(
         raw_days=args.raw_days,
         profile=profile,
@@ -501,9 +512,9 @@ def build_parser() -> argparse.ArgumentParser:
     add_controller_args(run)
     add_database_arg(run)
     add_raw_days(run)
-    run.add_argument("--raw-budget-mib", type=int, help="Pause new raw detail at this used DB size; preserve rollups")
+    run.add_argument("--raw-budget-mib", type=int, help="Used DB budget in MiB for raw detail (default 4096); preserve rollups")
     run.add_argument("--profile", help="Optional local Mihomo JSON/YAML for sample-time dialer context")
-    run.add_argument("--interval", type=float, default=1.0, help="Poll interval in seconds")
+    run.add_argument("--interval", type=float, default=1.0, help="Poll interval in seconds (minimum 1)")
     run.add_argument("--max-backoff", type=float, default=30.0, help="Maximum retry delay")
     run.set_defaults(func=command_run)
 
@@ -615,7 +626,7 @@ def build_parser() -> argparse.ArgumentParser:
     install_service.add_argument("--max-backoff", type=float, default=30.0)
     install_service.add_argument("--label", default=None)
     install_service.add_argument("--plist", default=None, help="LaunchAgent plist path")
-    install_service.add_argument("--raw-budget-mib", type=int, help="Pause new raw rows at a database size threshold")
+    install_service.add_argument("--raw-budget-mib", type=int, help="Used DB budget in MiB for raw detail (default 4096)")
     install_service.add_argument("--working-directory", default=str(Path.cwd()))
     install_service.add_argument("--stdout", default=None, help="Sampler stdout log path")
     install_service.add_argument("--stderr", default=None, help="Sampler stderr log path")
@@ -669,6 +680,8 @@ def main(argv: list[str] | None = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
     try:
+        if args.command in ("run", "install-service"):
+            validate_polling(args.interval, args.max_backoff)
         if args.command in ('maintenance','prune','compact') and args.apply:
             with writer_lock(args.database):
                 return int(args.func(args))

@@ -385,7 +385,7 @@ def render_accounting(store, start: str, end: str, preview: bool = False) -> str
         ("内部可重用", human_bytes(disk["reusable_bytes"])),
         ("近 31 个记录日平均日增长", signed(growth) if growth is not None else "等待跨日样本"),
         ("最近写入的明细预算", human_bytes(budget) if budget else ("未设置" if disk["last_write_date"] else "暂无记录")),
-        ("磁盘可用",human_bytes(disk["filesystem_free_bytes"]))])
+        ("磁盘可用",human_bytes(disk["filesystem_free_bytes"]) if disk["filesystem_free_bytes"] is not None else "无法读取")])
     page += '</div>'
     if len(disk["observations"]) >= 2:
         series = "".join(
@@ -393,10 +393,18 @@ def render_accounting(store, start: str, end: str, preview: bool = False) -> str
             for day in disk["observations"]
         )
         page += f'<details class="growth"><summary>查看近 31 个写入日的空间变化</summary><dl>{series}</dl></details>'
-    if not disk["compact_space_ok"]:
+    if disk["filesystem_free_bytes"] is not None and not disk["compact_space_ok"]:
         page += f'<p class="accounting-alert">磁盘可用空间低于压缩预留量 {human_bytes(disk["compact_headroom_bytes"])}，已阻止压缩清理。</p>'
-    if disk["detail_over_budget"]:
+    if disk["write_mode"] == "paused":
+        page += '<p class="accounting-alert">可用空间不足 1 GiB 或无法读取，采样暂停。空间恢复后自动继续，期间流量无法补采。</p>'
+    elif disk["pressure_reason"] == "low_disk":
+        page += '<p class="accounting-alert">可用空间不足 4 GiB，暂停写入新连接明细，继续记入小时和每日汇总。</p>'
+    elif disk["detail_over_budget"]:
         page += '<p class="accounting-alert">已触及明细预算。继续保留小时和每日汇总，暂停写入新连接明细。</p>'
+    for reason, label in (("low_disk", "磁盘空间不足"), ("raw_budget", "明细预算不足")):
+        count = sum(row["omitted_rows"] for row in data["detail_omissions"] if row["reason"] == reason)
+        if count:
+            page += f'<p class="accounting-alert">所选日期因{label}，有 {count:,} 条增量仅计入汇总。</p>'
     page += f'''<p class="accounting-links"><a href="{unknown_url}">查看未知流量去向 →</a>
       <a href="{path_url}">查看代理链与中转配置 →</a></p>
       <p class="accounting-note">未知进程的字节已计入账本。内核差额只比较同时有两端计数的 {available:,} 个采样区间，可能为负，不能与未知流量相加。覆盖率按时间计算，短连接仍可能漏记。</p>'''
