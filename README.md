@@ -25,15 +25,15 @@ verified downloads, existing installations, Skill setup and background acceptanc
 
 ## Current release
 
-`0.3.3` fixes macOS service reload after a launchd job has been disabled.
+`0.3.4` defaults to passive health checks and adds path and process attribution.
 It retains existing service identities, database paths and history. It includes
 automatic controller discovery/reconnection, independent sampling
-heartbeats and coverage, policy v3, the overview dashboard, filtered queries, and
+heartbeats and coverage, policy v4, the overview dashboard, filtered queries, and
 guarded backup/restore/retention. The previously unpublished `0.4.0rc1` candidate
 was incorporated in 0.3.1 and remains included. Future stable versions advance sequentially
 within the `0.3.x` line. See [the reliability guide](docs/reliability.md).
 
-## Candidate path evidence
+## Path evidence
 
 Use the **采集与存储** view or `accounting --start YYYY-MM-DD --end YYYY-MM-DD` to reconcile byte counters, process evidence and disk use. See [retention, limits and backup behavior](docs/reliability.md) before enabling an optional raw-detail budget. There is no automatic deletion.
 
@@ -65,12 +65,12 @@ for empty/missing data states, error codes, HTTP compatibility, and live-read li
 
 ## Release status
 
-The stable release is [`v0.3.3`](https://github.com/timmyagentic/clash-verge-monitor/releases/tag/v0.3.3).
+The stable release is [`v0.3.4`](https://github.com/timmyagentic/clash-verge-monitor/releases/tag/v0.3.4).
 GitHub Release provides the wheel, source archive and SHA-256 checksums.
-Version 0.3.3 retains the new package/module names introduced in 0.3.2. Existing installations retain
+Version 0.3.4 retains the new package/module names introduced in 0.3.2. Existing installations retain
 their historical database and service identity.
 [CI](https://github.com/timmyagentic/clash-verge-monitor/actions/workflows/ci.yml)
-checks four OS/Python combinations, repository policy, and distribution builds and
+checks Linux and macOS, repository policy, and distribution builds and
 fresh wheel installation. Main requires an up-to-date PR, both Linux/macOS checks and
 resolved discussions, with no bypass actors. See [CONTRIBUTING.md](CONTRIBUTING.md)
 and [the release process](docs/releasing.md).

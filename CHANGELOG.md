@@ -6,13 +6,18 @@ runtime.
 
 ## [Unreleased]
 
-- Default health and Agent health to passive local evidence. Require explicit opt-in for a live controller check and label the dashboard as passive.
+## [0.3.4] - 2026-12-19
 
-- Reconcile core counters and process attribution, protect reused connection IDs and remote sources, and expose read-only storage previews and opt-in raw-detail budgets.
+### Added
 
 - Add path and attribution queries. Keep configured dialers separate from observed chains and retain them only with raw samples.
-- Under policy v4, report unknown ownership as a coverage gap without generating app alerts for the placeholder. Re-run audits for v4 IDs.
+- Add read-only storage previews and opt-in raw-detail budgets.
 
+### Changed
+
+- Default health and Agent health to passive local evidence. Require explicit opt-in for a live controller check and label the dashboard as passive.
+- Reconcile core counters and process attribution and protect reused connection IDs and remote sources.
+- Under policy v4, report unknown ownership as a coverage gap without generating app alerts for the placeholder. Re-run audits for v4 IDs.
 - Move official website maintenance and deployment to the shared websites repository.
 
 - Restore the original product page and its application usage example.
@@ -21,6 +26,7 @@ runtime.
 - Collapse the daily CI matrix into two required Linux/macOS jobs while retaining policy, real launchd and distribution installation checks.
 
 - Document the protected squash PR workflow, automatic remote task-branch deletion and existing local branch/worktree archive boundaries.
+
 ### Documentation
 
 - Show the real dashboard with an isolated example ledger, improve mobile installation text, and add a share preview and a single portfolio footer.

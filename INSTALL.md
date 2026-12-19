@@ -39,9 +39,9 @@ the wheel alone does not install the Skill or the background services.
 For the current stable release, the files are under:
 
 ```text
-https://github.com/timmyagentic/clash-verge-monitor/releases/download/v0.3.3/
-clash_verge_monitor-0.3.3.tar.gz
-clash_verge_monitor-0.3.3-py3-none-any.whl
+https://github.com/timmyagentic/clash-verge-monitor/releases/download/v0.3.4/
+clash_verge_monitor-0.3.4.tar.gz
+clash_verge_monitor-0.3.4-py3-none-any.whl
 SHA256SUMS
 ```
 
