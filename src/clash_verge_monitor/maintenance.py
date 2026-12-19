@@ -94,19 +94,26 @@ def retention(store, config=None, apply=False, today=None):
         key: (now - timedelta(days=settings[key])).isoformat()
         for key in ("raw_days", "heartbeat_days", "event_days")
     }
+    from .accounting import check_compact_space, retention_impact, storage
+    impact = retention_impact(store, cuts["raw_days"])
     result = {
+        "impact": impact, "storage_before": storage(store),
         "apply": apply,
         "settings": settings,
         "cutoffs": cuts,
-        "raw_rows": store.raw_delta_count_before(cuts["raw_days"]),
+        "raw_rows": impact["matching_raw_rows"],
         "preserved": ["daily_process", "daily_host", "hourly_traffic"],
         "note": "Deleting heartbeats makes old coverage unknown; no automatic scheduled deletion.",
     }
     if apply:
         store._require_writable()
-        result["deleted_raw_rows"] = store.delete_raw_before(cuts["raw_days"])
+        if settings["compact"]:
+            check_compact_space(store)
         with closing(store.connect()) as c:
             with c:
+                result["deleted_raw_rows"] = c.execute(
+                    "DELETE FROM traffic_deltas WHERE date<?", (cuts["raw_days"],)
+                ).rowcount
                 c.execute(
                     "DELETE FROM sample_minutes WHERE minute<?",
                     (cuts["heartbeat_days"],),
@@ -116,4 +123,5 @@ def retention(store, config=None, apply=False, today=None):
                 )
             if settings["compact"]:
                 c.execute("VACUUM")
+        result["storage_after"] = storage(store)
     return result

@@ -138,3 +138,7 @@ exit 4, 3, 1 respectively. Stable error codes include `database_missing`,
 ## Retained path detail
 
 The `path` grouping adds `observed_chain` (Mihomo order), `configured_path` (first hop to exit, nullable) and `topology_revision` (digest of node names and dialer relationships, nullable). Configuration context describes the sample time only. The `attribution` grouping adds `process`, `host`, `network` and `connection_type`. Both use raw evidence, exact filters and normal coverage limits.
+
+## Accounting
+
+The read-only `accounting` command and `/api/accounting?start=YYYY-MM-DD&end=YYYY-MM-DD` compare all routes. `recorded_bytes = known_bytes + unknown_bytes`. The signed `meter.difference_bytes` is null without comparable intervals. `source_bytes` reports method totals for new records only. Older records contribute to `source_not_recorded_bytes`. `summary_only_bytes` counts traffic intentionally recorded without detail under a storage budget. The storage section describes current space and the last written budget, regardless of the query range. `--breakdown` requests a CLI-only scan of indexed table sizes, which may report unsupported.

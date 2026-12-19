@@ -31,7 +31,7 @@ def needs_process_lookup(items: list[dict[str, Any]]) -> bool:
         metadata = raw_metadata if isinstance(raw_metadata, dict) else {}
         process = str(metadata.get("process") or "").strip()
         process_path = str(metadata.get("processPath") or "").strip()
-        if (not process or process.lower() == "unknown") and not process_path:
+        if (not process or process.lower() == "unknown") and process_path.lower() in ("", "unknown"):
             return True
     return False
 
@@ -70,6 +70,10 @@ class ControllerConfig:
     @property
     def is_http(self) -> bool:
         return self.controller.startswith("http://") or self.controller.startswith("https://")
+
+    @property
+    def local(self) -> bool:
+        return not self.is_http or urlparse(self.controller).hostname in ("127.0.0.1", "localhost", "::1")
 
     @property
     def socket_path(self) -> str:
@@ -164,6 +168,9 @@ class MihomoClient:
         up, down = payload.get("uploadTotal"), payload.get("downloadTotal")
         self.last_totals = (up, down) if isinstance(up, int) and isinstance(down, int) else None
         items = [item for item in (payload.get("connections") or []) if isinstance(item, dict)]
+        if not self.config.local:
+            process_lookup = None
+            process_lookup_factory = None
         if (
             process_lookup is None
             and process_lookup_factory is not None

@@ -56,7 +56,7 @@ def probe_controller(config: ControllerConfig) -> dict[str, Any]:
     ]
     process_lookup = (
         capture_process_lookup(timeout=min(config.timeout, 2.0))
-        if needs_process_lookup(connections)
+        if config.local and needs_process_lookup(connections)
         else None
     )
     return {
@@ -111,6 +111,10 @@ def inspect_health(
             age = _sample_age(heartbeat, timestamp)
             database_data['heartbeat'] = state
             database_data['coverage'] = store.coverage(timestamp.astimezone().date().isoformat(), timestamp.astimezone().date().isoformat(), now=timestamp.astimezone())
+            day = timestamp.astimezone().date().isoformat()
+            database_data['accounting'] = store.accounting(day, day)
+            if database_data['accounting']['storage']['detail_over_budget']:
+                warnings.append(warning_item("raw_budget_reached", "Raw detail paused at the configured budget. Rollups continue."))
             database_data['last_traffic_age_seconds'] = _sample_age(latest_sample, timestamp)
             database_data.update(
                 {

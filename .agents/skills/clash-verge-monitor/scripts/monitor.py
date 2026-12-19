@@ -42,6 +42,11 @@ def build_parser() -> argparse.ArgumentParser:
 
     capabilities = commands.add_parser('capabilities', help='Discover the selected runtime capabilities')
     add_runtime_args(capabilities)
+    accounting = commands.add_parser('accounting', help='Inspect attribution, meter and storage evidence')
+    add_runtime_args(accounting)
+    accounting.add_argument('--start', required=True)
+    accounting.add_argument('--end', required=True)
+    accounting.add_argument('--breakdown', action='store_true')
     explore = commands.add_parser('explore', help='Query retained traffic with bounded pagination')
     add_runtime_args(explore)
     explore.add_argument('--start', required=True)
@@ -158,6 +163,10 @@ def core_arguments(args: argparse.Namespace, database: Path) -> list[str]:
             values.append("--no-controller-check")
         if args.no_service_check:
             values.append("--no-service-check")
+    elif args.command == 'accounting':
+        values.extend(['--start', args.start, '--end', args.end])
+        if args.breakdown:
+            values.append('--breakdown')
     elif args.command == 'explore':
         for name in ['start','end','by','process','host','route','limit','offset','sort']:
             values += ['--' + name, str(getattr(args, name))]
@@ -210,7 +219,7 @@ def invoke(args: argparse.Namespace) -> int:
     if args.command == 'health' and args.controller is None:
         manifest = load_manifest(Path(args.app_root).expanduser().resolve()) or {}
         args.controller = manifest.get('controller') or DEFAULT_CONTROLLER
-    if args.command in ('explore', 'capabilities'):
+    if args.command in ('explore', 'capabilities', 'accounting'):
         probe = subprocess.run([str(runtime_python), '-m', args.runtime_module, 'capabilities'],
                                capture_output=True, text=True, env=environment, check=False)
         try:

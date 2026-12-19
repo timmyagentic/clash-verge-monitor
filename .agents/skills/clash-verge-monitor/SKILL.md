@@ -123,3 +123,7 @@ preview. Use the explicit apply/load flags only within the user's authorized mai
 See the repository `docs/reliability.md` for the complete upgrade/rollback and measurement limits.
 
 For runtime groupings advertised by capabilities, use `explore --by attribution --process unknown` to identify destination, transport and connection type. Use `explore --by path` to distinguish the reported chain from the optional configured relay sequence at sample time. Never infer ownership from a domain or an actual hop from today's profile. A null configured path means no recorded relay evidence.
+
+## Reconcile and plan storage
+
+If advertised, use `scripts/monitor.py accounting --start YYYY-MM-DD --end YYYY-MM-DD` first. The report covers all routes. Separate unknown owners from unobserved bytes, and report missing meter evidence explicitly. The optional `--breakdown` CLI scan can read the entire file. Do not run it for ordinary health checks. Inspect `maintain --mode compact --before YYYY-MM-DD --dry-run` before maintenance. Text payload estimates do not predict space recovered. Do not apply without explicit permission. An optional `bootstrap.py install --raw-budget-mib N` stops adding connection details once used pages reach the threshold. Daily and hourly rollups continue. An omitted budget inherits the setting; 0 on bootstrap explicitly clears it.

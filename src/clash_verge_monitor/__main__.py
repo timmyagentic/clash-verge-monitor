@@ -99,7 +99,7 @@ def command_doctor(args: argparse.Namespace) -> int:
         ]
         process_lookup = (
             capture_process_lookup(timeout=min(args.timeout, 2.0))
-            if needs_process_lookup(items)
+            if client.config.local and needs_process_lookup(items)
             else None
         )
         attribution = summarize_attribution(items, process_lookup=process_lookup)
@@ -128,7 +128,8 @@ def command_run(args: argparse.Namespace) -> int:
 def _run_locked(args: argparse.Namespace) -> int:
     client = build_client(args)
     profile = Profile(Path(args.profile).expanduser()) if args.profile else None
-    store = LedgerStore(args.database)
+    budget = args.raw_budget_mib
+    store = LedgerStore(args.database, raw_budget_bytes=None if budget is None else budget * 1024**2)
     sampler = Sampler(
         profile=profile,
         client=client,
@@ -275,7 +276,9 @@ def command_capabilities(args):
 def command_maintenance(args: argparse.Namespace) -> int:
     try:
         store = LedgerStore(args.database, read_only=not args.apply)
-        matching_rows = store.raw_delta_count_before(args.before)
+        from .accounting import retention_impact, storage
+        impact = retention_impact(store, args.before)
+        matching_rows = impact["matching_raw_rows"]
         warnings = []
         next_actions = []
         result: dict[str, int] | None = None
@@ -309,6 +312,7 @@ def command_maintenance(args: argparse.Namespace) -> int:
             "before": args.before,
             "dry_run": not args.apply,
             "matching_raw_rows": matching_rows,
+            "impact": impact, "storage": storage(store),
             "result": result,
         }
     except FileNotFoundError as exc:
@@ -409,6 +413,7 @@ def command_install_service(args: argparse.Namespace) -> int:
         interval=args.interval,
         max_backoff=args.max_backoff,
         secret_file=secret_file,
+        raw_budget_mib=args.raw_budget_mib,
         stdout_path=stdout_path,
         stderr_path=stderr_path,
     )
@@ -479,6 +484,7 @@ def build_parser() -> argparse.ArgumentParser:
     run = subparsers.add_parser("run", help="Poll Mihomo and write byte deltas")
     add_controller_args(run)
     add_database_arg(run)
+    run.add_argument("--raw-budget-mib", type=int, help="Pause new raw detail at this used DB size; preserve rollups")
     run.add_argument("--profile", help="Optional local Mihomo JSON/YAML for sample-time dialer context")
     run.add_argument("--interval", type=float, default=1.0, help="Poll interval in seconds")
     run.add_argument("--max-backoff", type=float, default=30.0, help="Maximum retry delay")
@@ -586,6 +592,7 @@ def build_parser() -> argparse.ArgumentParser:
     install_service.add_argument("--max-backoff", type=float, default=30.0)
     install_service.add_argument("--label", default=None)
     install_service.add_argument("--plist", default=None, help="LaunchAgent plist path")
+    install_service.add_argument("--raw-budget-mib", type=int, help="Pause new raw rows at a database size threshold")
     install_service.add_argument("--working-directory", default=str(Path.cwd()))
     install_service.add_argument("--stdout", default=None, help="Sampler stdout log path")
     install_service.add_argument("--stderr", default=None, help="Sampler stderr log path")
@@ -600,6 +607,14 @@ def build_parser() -> argparse.ArgumentParser:
     uninstall_service.add_argument("--plist", default=None, help="LaunchAgent plist path")
     uninstall_service.add_argument("--keep-plist", action="store_true")
     uninstall_service.set_defaults(func=command_uninstall_service)
+
+    accounting_parser = subparsers.add_parser("accounting", help="Compare core, recorded and unknown bytes; inspect storage")
+    add_database_arg(accounting_parser)
+    add_json_arg(accounting_parser)
+    accounting_parser.add_argument("--start", required=True)
+    accounting_parser.add_argument("--end", required=True)
+    accounting_parser.add_argument("--breakdown", action="store_true", help="Explicit SQLite table/index scan (can be slow)")
+    accounting_parser.set_defaults(func=lambda a: command_query(a, "accounting", start=a.start, end=a.end, breakdown=a.breakdown))
 
     explore_parser = subparsers.add_parser('explore',help='Filter and drill down into retained traffic')
     add_database_arg(explore_parser)

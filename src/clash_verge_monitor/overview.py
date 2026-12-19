@@ -105,6 +105,9 @@ def ranking(rows: list, total: int, date: str, by: str, route: str, start: str) 
             route=route,
             **{by: name},
         )
+        if by == "process" and name == "unknown":
+            name = "未归属进程"
+            url = link(date, "details", start=start, end=date, by="attribution", process="unknown", route=route)
         meter = (
             f'<meter min="0" max="100" value="{ratio:.2f}" aria-label="{escape(name)} 占比 {ratio:.1f}%"></meter>'
             if by == "process"
@@ -123,6 +126,7 @@ def shell(date: str, view: str, main: str) -> str:
             ("overview", "overview", "流量概览", "chart-bar", {}),
             ("details", "details", "应用程序", "layout-grid", {"by": "process"}),
             ("history", "history", "历史记录", "clock", {}),
+            ("accounting", "accounting", "采集与存储", "alert-circle", {}),
         ]
     )
     return f'''<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Clash Verge Monitor · 流量概览</title><link rel="stylesheet" href="/assets/dashboard.css"><script src="/assets/chart.umd.js" defer></script><script src="/assets/dashboard.js" defer></script></head>
@@ -190,6 +194,7 @@ def render_overview(store, date: str, view: str = "overview", route: str = "") -
         view,
         header
         + metrics
+        + f'<p class="quality-link"><a href="{link(date,"accounting",start=data["start"],end=date)}">查看全部线路的流量差额、应用归属与存储空间 →</a></p>'
         + chart
         + '<div class="rankings">'
         + "".join(sections)
@@ -228,6 +233,8 @@ def render_details(store, date: str, options: dict) -> str:
         "connection": "连接",
         "rule": "规则",
         "chain": "代理链",
+        "path": "中转路径",
+        "attribution": "进程归因",
     }
     esc = lambda x: escape(str(x), quote=True)
     fields = "".join(
@@ -277,6 +284,14 @@ def render_details(store, date: str, options: dict) -> str:
             }
             name = f'<a href="{link(date, "details", **target)}">{name}</a>'
         extra = ""
+        if options["by"] == "attribution":
+            name = esc(r["host"])
+            owner = "未归属" if r["process"] == "unknown" else r["process"]
+            extra = f'<small>{esc(owner)} · {esc(r["network"])} · {esc(r["connection_type"])}</small>'
+        if options["by"] == "path":
+            name = esc(" → ".join(r["observed_chain"]) or "内核未报告")
+            configured = " → ".join(r["configured_path"] or []) or "没有记录"
+            extra = f'<small>采样时中转配置 · {esc(configured)}（未验证实际出口）</small>'
         if options["by"] == "connection":
             extra = (
                 "<small>"
@@ -313,3 +328,84 @@ def render_details(store, date: str, options: dict) -> str:
     export = escape("/export.csv?" + urlencode({**options, "limit": 50}), quote=True)
     main = f'<header class="top"><div><div class="title-row"><h1>流量明细</h1></div><p><a class="text-link" href="{link(date)}">返回流量概览</a> · {esc(options["start"])} 至 {esc(options["end"])}</p></div><a class="button secondary" href="{export}">导出当前页 CSV</a></header><form class="filters"><input type="hidden" name="view" value="details">{fields}<button class="button">查询</button><a class="text-link" href="{link(date, "details")}">重置</a></form><div class="detail-summary"><strong>{human_bytes(data["totals"]["total_bytes"])}</strong><span>上传 {human_bytes(data["totals"]["upload_bytes"])} · 下载 {human_bytes(data["totals"]["download_bytes"])} · {data["total_groups"]} 组</span></div><div class="detail-table"><table><thead><tr><th>{labels[options["by"]]}</th><th>上传</th><th>下载</th><th>总量</th></tr></thead><tbody>{"".join(rows) or "<tr><td colspan=4>此范围没有流量记录</td></tr>"}</tbody></table></div><footer class="pager"><span>第 {options["offset"] // 50 + 1} 页 · 每页 50 组</span>{pager}</footer><p class="detail-note">{"历史覆盖未知" if data["coverage"]["status"] == "unknown" else "采样覆盖：" + data["coverage"]["status"]} · 明细{"完整" if data["retained_detail"]["status"] == "complete" else "部分缺失"}。未采集的时段不等于零流量。</p>'
     return shell(date, "details", main)
+
+
+def render_accounting(store, start: str, end: str, preview: bool = False) -> str:
+    from .accounting import retention_impact
+
+    validate_range(start, end)
+    data = store.accounting(start, end)
+    disk, meter = data["storage"], data["meter"]
+    coverage = store.coverage(start, end)
+    total = data["recorded_bytes"]
+
+    def signed(value):
+        if value is None:
+            return "暂无对照"
+        return ("−" if value < 0 else "") + human_bytes(abs(value))
+
+    def card(title, pairs):
+        items = "".join(f'<div><dt>{label}</dt><dd>{value}</dd></div>' for label, value in pairs)
+        return f'<section><h2>{title}</h2><dl>{items}</dl></section>'
+
+    unknown = data["unknown_ratio"]
+    missing = "暂无数据" if unknown is None else f"{unknown:.1%} 未归属"
+    observed = coverage["ratio"]
+    seen = "无心跳记录" if observed is None else ("&lt;0.1%" if 0 < observed < .001 else f"{observed:.1%}")
+    status = {"complete":"完整", "partial":"部分时段", "unknown":"未知"}[coverage["status"]]
+    unknown_url = link(end, "details", by="attribution", process="unknown", start=start, end=end)
+    path_url = link(end, "details", by="path", start=start, end=end)
+    page = f'''<header class="top"><div><h1>采集与存储</h1>
+    <p>全部线路 · {escape(start)} 至 {escape(end)}</p></div>
+    <form class="accounting-dates"><input type="hidden" name="view" value="accounting">
+    <input aria-label="开始日期" name="start" type="date" value="{escape(start)}" required>
+    <input aria-label="结束日期" name="end" type="date" value="{escape(end)}" required>
+    <button class="button">查看</button></form></header>
+    <div class="accounting-strip"><div><span>账本记录</span><strong>{human_bytes(total) if total or coverage["status"]=="complete" else "暂无记录"}</strong></div>
+    <div><span>采样时间覆盖 · {status}</span><strong>{seen}</strong></div>
+    <div><span>应用归属</span><strong>{missing}</strong></div></div>'''
+    available = meter.get("samples", 0)
+    core = human_bytes(meter["core_upload"] + meter["core_download"]) if available else "暂无数据"
+    counted = human_bytes(meter["recorded_upload"] + meter["recorded_download"]) if available else "暂无数据"
+    budget = disk["raw_budget_bytes"]
+    growth = disk["average_daily_growth_bytes"]
+    show = lambda value: human_bytes(value) if total else "—"
+    page += '<div class="accounting-grid">'
+    page += card("应用归属", [("已识别应用", show(data["known_bytes"])),
+        ("未知进程", show(data["unknown_bytes"])),
+        ("仅保留汇总的新增流量", show(data["summary_only_bytes"]))])
+    page += card("内核对账 · 可比区间", [("内核增量", core), ("连接增量", counted),
+        ("内核减连接", signed(meter["difference_bytes"]))])
+    methods = [("内核元数据", "metadata"), ("本机套接字", "socket"),
+               ("同连接缓存", "cached"), ("归属不明", "unknown"), ("来源未标记", "unspecified")]
+    page += card("归属证据", [(name, human_bytes(data["source_bytes"][key]))
+             for name, key in methods if key in data["source_bytes"]] +
+             [("没有来源记录的历史流量", show(data["source_not_recorded_bytes"]))])
+    page += card("账本空间 · 当前", [("数据库已分配",human_bytes(disk["allocated_bytes"])),
+        ("内部可重用", human_bytes(disk["reusable_bytes"])),
+        ("近 31 个记录日平均日增长", signed(growth) if growth is not None else "等待跨日样本"),
+        ("最近写入的明细预算", human_bytes(budget) if budget else ("未设置" if disk["last_write_date"] else "暂无记录")),
+        ("磁盘可用",human_bytes(disk["filesystem_free_bytes"]))])
+    page += '</div>'
+    if len(disk["observations"]) >= 2:
+        series = "".join(
+            f'<div><dt>{escape(day["day"])}</dt><dd>{human_bytes(day["allocated"])} · 可重用 {human_bytes(day["reusable"])}</dd></div>'
+            for day in disk["observations"]
+        )
+        page += f'<details class="growth"><summary>查看近 31 个写入日的空间变化</summary><dl>{series}</dl></details>'
+    if not disk["compact_space_ok"]:
+        page += f'<p class="accounting-alert">磁盘可用空间低于压缩预留量 {human_bytes(disk["compact_headroom_bytes"])}，已阻止压缩清理。</p>'
+    if disk["detail_over_budget"]:
+        page += '<p class="accounting-alert">已触及明细预算。继续保留小时和每日汇总，暂停写入新连接明细。</p>'
+    page += f'''<p class="accounting-links"><a href="{unknown_url}">查看未知流量去向 →</a>
+      <a href="{path_url}">查看代理链与中转配置 →</a></p>
+      <p class="accounting-note">未知进程的字节已计入账本。内核差额只比较同时有两端计数的 {available:,} 个采样区间，可能为负，不能与未知流量相加。覆盖率按时间计算，短连接仍可能漏记。</p>'''
+    cutoff = (Date.today() - timedelta(days=30)).isoformat()
+    page += '<section class="space-plan"><h2>明细保留预览</h2>'
+    if preview:
+        plan = retention_impact(store, cutoff)
+        page += f'<p>{cutoff} 之前共有 <b>{plan["matching_raw_rows"]:,}</b> 行明细，文本字段估计 {human_bytes(plan["estimated_text_bytes"])}。估算取自区间两端，不含索引，不代表实际可释放空间。</p>'
+    else:
+        page += f'<a href="{link(end,"accounting",start=start,end=end,preview=1)}">估算 {cutoff} 之前的明细规模 →</a>'
+    page += '<p class="accounting-note">只读预览。清理会失去分钟、连接、规则和中转明细，小时和每日汇总保留。网页不会执行删除或压缩。</p></section>'
+    return shell(end, "accounting", page)

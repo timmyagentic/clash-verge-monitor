@@ -35,6 +35,8 @@ within the `0.3.x` line. See [the reliability guide](docs/reliability.md).
 
 ## Candidate path evidence
 
+Use the **采集与存储** view or `accounting --start YYYY-MM-DD --end YYYY-MM-DD` to reconcile byte counters, process evidence and disk use. See [retention, limits and backup behavior](docs/reliability.md) before enabling an optional raw-detail budget. There is no automatic deletion.
+
 In a source checkout, pass `run --profile /absolute/path/to/profile.json` to capture optional local dialer context. YAML profiles require PyYAML in the sampler interpreter. Choose the active file corresponding to the monitored controller. Only explicit static proxy names and dialer relationships are used. The profile cannot establish which hops an existing socket actually used. The default sampler remains independent of profile files.
 
 Use `explore --start YYYY-MM-DD --end YYYY-MM-DD --by path` for observed and configured paths, or `--by attribution --process unknown` for unattributed destinations grouped by transport. Both groupings require raw detail. Old ledgers remain readable with null configured paths. Re-run audit after moving to policy v4.

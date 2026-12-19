@@ -17,6 +17,7 @@ from .store import LedgerStore
 class DeltaComputer:
     def __init__(self) -> None:
         self._last: dict[str, tuple[int, int]] = {}
+        self._identities: dict[str, tuple] = {}
         self._last_process: dict[str, str] = {}
 
     def compute(
@@ -31,12 +32,23 @@ class DeltaComputer:
 
         for snapshot in snapshots:
             seen.add(snapshot.connection_id)
+            identity = (snapshot.network, snapshot.source_ip, snapshot.source_port,
+                        snapshot.destination_port, snapshot.started_at,
+                        None if snapshot.started_at else (snapshot.destination_ip, snapshot.host))
+            if self._identities.get(snapshot.connection_id) != identity:
+                self._last.pop(snapshot.connection_id, None)
+                self._last_process.pop(snapshot.connection_id, None)
+                self._identities[snapshot.connection_id] = identity
+            previous = self._last.get(snapshot.connection_id)
+            if previous and (snapshot.upload < previous[0] or snapshot.download < previous[1]):
+                self._last_process.pop(snapshot.connection_id, None)
             process = snapshot.process
+            source = snapshot.owner_source
             if process != "unknown":
                 self._last_process[snapshot.connection_id] = process
             else:
                 process = self._last_process.get(snapshot.connection_id, process)
-            previous = self._last.get(snapshot.connection_id)
+                source = "unknown" if process == "unknown" else "cached"
             self._last[snapshot.connection_id] = (snapshot.upload, snapshot.download)
             if previous is None:
                 # Only count initial bytes if core metadata proves this connection
@@ -58,6 +70,7 @@ class DeltaComputer:
                     date=now.date().isoformat(),
                     connection_id=snapshot.connection_id,
                     process=process,
+                    owner_source=source,
                     host=snapshot.host,
                     destination_ip=snapshot.destination_ip,
                     source_ip=snapshot.source_ip,
@@ -76,6 +89,7 @@ class DeltaComputer:
         for connection_id in list(self._last):
             if connection_id not in seen:
                 del self._last[connection_id]
+                del self._identities[connection_id]
                 self._last_process.pop(connection_id, None)
 
         return deltas

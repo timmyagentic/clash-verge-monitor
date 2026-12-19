@@ -37,6 +37,7 @@ def build_launchd_plist(
     stderr_path: str,
     max_backoff: float = 30.0,
     secret_file: str | None = None,
+    raw_budget_mib: int | None = None,
 ) -> bytes:
     arguments = [
         python,
@@ -52,6 +53,10 @@ def build_launchd_plist(
         "--controller",
         controller,
     ]
+    if raw_budget_mib is not None:
+        if raw_budget_mib <= 0:
+            raise ValueError("Raw budget must be positive")
+        arguments.extend(["--raw-budget-mib", str(raw_budget_mib)])
     if secret_file:
         arguments.extend(["--secret-file", secret_file])
 
