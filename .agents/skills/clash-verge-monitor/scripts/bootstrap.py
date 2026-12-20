@@ -202,6 +202,7 @@ def launchd_payload(
             "ThrottleInterval": 10,
             "StandardOutPath": str(stdout_path),
             "StandardErrorPath": str(stderr_path),
+            "EnvironmentVariables": {"CVM_SERVICE_LOG": str(stderr_path)},
         },
         sort_keys=False,
     )

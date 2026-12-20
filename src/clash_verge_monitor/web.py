@@ -263,6 +263,12 @@ def render_dashboard(
 """
 
 
+class DashboardServer(ThreadingHTTPServer):
+    def handle_error(self, request, client_address):
+        import logging
+        logging.getLogger(__name__).warning("Dashboard request ended unexpectedly")
+
+
 def serve_dashboard(store: LedgerStore, host: str, port: int) -> None:
     class Handler(BaseHTTPRequestHandler):
         def machine_error(self, status, code, message):
@@ -318,6 +324,14 @@ def serve_dashboard(store: LedgerStore, host: str, port: int) -> None:
                         html = render_overview(store, options["end"], view, options["route"])
                     body = html.encode('utf-8')
                     mime = 'text/html; charset=utf-8'
+                elif parsed.path == "/api/history":
+                    data = query_response(
+                        "history", store, section=query.get("section", ["periods"])[0],
+                        start=options["start"], end=options["end"],
+                        limit=int(query.get("limit", ["100"])[0]), offset=options["offset"],
+                    )
+                    body = json.dumps(data).encode("utf-8")
+                    mime = "application/json"
                 elif parsed.path == "/api/accounting":
                     data = query_response("accounting", store, start=options["start"], end=options["end"])
                     body = json.dumps(data).encode("utf-8")
@@ -365,5 +379,5 @@ def serve_dashboard(store: LedgerStore, host: str, port: int) -> None:
 
     if host not in ('127.0.0.1','localhost'):
         raise ValueError('Dashboard only supports loopback access')
-    with ThreadingHTTPServer((host, port), Handler) as server:
+    with DashboardServer((host, port), Handler) as server:
         server.serve_forever()

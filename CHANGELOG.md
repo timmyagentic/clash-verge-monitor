@@ -6,6 +6,21 @@ runtime.
 
 ## [Unreleased]
 
+### Added
+
+- Read sampling periods and per-minute costs through `history` in the CLI,
+  bundled Skill and local HTTP API. The sampler records storage decisions,
+  rejected responses and interruptions with the existing schema v2 heartbeat.
+  Old ledgers stay readable. No retrospective coverage is inferred.
+
+### Changed
+
+- Resolve missing local owners only on demand. Reuse attribution for the same
+  connection, bound socket scans and leave ambiguous owners unknown.
+- Bound SQLite contention, retain a short blocked interval for the next commit,
+  and rotate diagnostic logs for regenerated service definitions. Keep the
+  existing controller read schedule, traffic retention and storage limits.
+
 ## [0.3.6] - 2026-12-20
 
 ### Before upgrading

@@ -42,6 +42,14 @@ def build_parser() -> argparse.ArgumentParser:
 
     capabilities = commands.add_parser('capabilities', help='Discover the selected runtime capabilities')
     add_runtime_args(capabilities)
+    history = commands.add_parser("history", help="Read sampling and diagnostic history")
+    add_runtime_args(history)
+    history.add_argument("--section", choices=("periods", "metrics"), default="periods")
+    history.add_argument("--start", required=True)
+    history.add_argument("--end", required=True)
+    history.add_argument("--limit", type=int, default=100)
+    history.add_argument("--offset", type=int, default=0)
+
     accounting = commands.add_parser('accounting', help='Inspect attribution, meter and storage evidence')
     add_runtime_args(accounting)
     accounting.add_argument('--start', required=True)
@@ -168,6 +176,9 @@ def core_arguments(args: argparse.Namespace, database: Path) -> list[str]:
         values.append("--check-controller" if args.check_controller else "--no-controller-check")
         if args.no_service_check:
             values.append("--no-service-check")
+    elif args.command == 'history':
+        for name in ('section', 'start', 'end', 'limit', 'offset'):
+            values += ['--' + name, str(getattr(args, name))]
     elif args.command == 'accounting':
         values.extend(['--start', args.start, '--end', args.end])
         if args.breakdown:
@@ -224,7 +235,7 @@ def invoke(args: argparse.Namespace) -> int:
     if args.command == 'health' and args.controller is None:
         manifest = load_manifest(Path(args.app_root).expanduser().resolve()) or {}
         args.controller = manifest.get('controller') or DEFAULT_CONTROLLER
-    if args.command in ('explore', 'capabilities', 'accounting'):
+    if args.command in ('explore', 'capabilities', 'accounting', 'history'):
         probe = subprocess.run([str(runtime_python), '-m', args.runtime_module, 'capabilities'],
                                capture_output=True, text=True, env=environment, check=False)
         try:

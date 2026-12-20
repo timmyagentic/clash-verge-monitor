@@ -2,6 +2,7 @@ import unittest
 from datetime import datetime, timezone
 
 from clash_verge_monitor.models import ConnectionSnapshot
+from clash_verge_monitor.client import MihomoClient
 from clash_verge_monitor.monitor import DeltaComputer, Sampler
 
 
@@ -71,10 +72,12 @@ class SamplerAttributionTests(unittest.TestCase):
     def test_captures_one_process_table_per_sample(self):
         lookups = []
 
-        class Client:
-            def connection_snapshots(self, process_lookup_factory=None):
-                lookups.append(process_lookup_factory())
-                return []
+        class Client(MihomoClient):
+            def raw_connections(self):
+                return {"connections": [
+                    {"id": n, "metadata": {"network": "tcp", "sourcePort": 50000+n}}
+                    for n in (1, 2)
+                ]}
 
         class Store:
             def record_deltas(self, deltas):
@@ -84,7 +87,7 @@ class SamplerAttributionTests(unittest.TestCase):
         sampler = Sampler(
             Client(),
             Store(),
-            process_lookup_factory=lambda: process_lookup,
+            process_lookup_factory=lambda: lookups.append(process_lookup) or process_lookup,
         )
 
         sampler.sample_once()

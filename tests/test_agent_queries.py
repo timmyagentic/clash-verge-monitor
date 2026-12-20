@@ -67,6 +67,13 @@ class AgentQueriesTests(unittest.TestCase):
             self.assertEqual(p.returncode, 0, doc)
             self.assertIn('explore', doc['data']['commands'])
             self.assertIn('accounting', doc['data']['commands'])
+            self.assertIn('history', doc['data']['commands'])
+            p, result = run_json(AUDITOR, 'history', *args, '--start', '2026-08-22T00:00Z',
+                                 '--end', '2026-08-23T00:00Z', '--section', 'metrics', cwd=root)
+            self.assertEqual(p.returncode, 0, result)
+            self.assertEqual(result['data']['section'], 'metrics')
+            self.assertFalse(result['data']['history_available'])
+            self.assertEqual(result['warnings'][0]['code'], 'history_unavailable')
             p, result = run_json(AUDITOR, 'accounting', *args, '--start', '2026-08-22', '--end', '2026-08-22', cwd=root)
             self.assertEqual(p.returncode, 0, result)
             self.assertIsNone(result['data']['meter']['difference_bytes'])

@@ -5,6 +5,7 @@ from datetime import date as Date
 from datetime import timedelta
 import json
 import sqlite3
+import time
 from pathlib import Path
 from typing import Any, Iterable
 
@@ -14,6 +15,7 @@ from .accounting import (
     DEFAULT_RAW_BUDGET,
     DETAIL_RESERVE,
     CRITICAL_RESERVE,
+    StorageDecision,
     StoragePaused,
     allocation,
     available_space,
@@ -60,7 +62,14 @@ class LedgerStore(TelemetryStore):
             connection.execute("PRAGMA query_only = ON")
         else:
             connection = sqlite3.connect(self.path, timeout=30.0)
-        connection.execute("PRAGMA busy_timeout = 30000")
+        if self.read_only:
+            # Cancel long interactive reads so a reader cannot indefinitely
+            # hold up the sampler on a rollback-journal ledger.
+            deadline = time.monotonic() + 10
+            connection.set_progress_handler(lambda: int(time.monotonic() >= deadline), 10000)
+            connection.execute("PRAGMA busy_timeout = 500")
+        else:
+            connection.execute("PRAGMA busy_timeout = 30000")
         connection.row_factory = sqlite3.Row
         return connection
 
@@ -135,13 +144,15 @@ class LedgerStore(TelemetryStore):
     def check_sampling_space(self) -> int:
         available = available_space(self.path.resolve().parent)
         if available is None or available < CRITICAL_RESERVE:
-            raise StoragePaused("Ledger volume space unknown or below critical reserve")
+            raise StoragePaused(available)
         return available
 
-    def _record_rows(self, connection, rows):
+    def _record_rows(self, connection, rows) -> StorageDecision:
         available = self.check_sampling_space()
         if not rows:
-            return
+            allocated, reusable = allocation(connection)
+            used = allocated - reusable
+            return StorageDecision(storage_reason(available, used, self.raw_budget_bytes), available, used)
         # Start the outer transaction with the rollups. A failed detail
         # reservation can then be rolled back without losing those totals.
         for delta in rows:
@@ -191,12 +202,15 @@ class LedgerStore(TelemetryStore):
             allocated, free = allocation(connection)
             if allocated - free > self.raw_budget_bytes:
                 reason = "raw_budget"
-            elif self.check_sampling_space() < DETAIL_RESERVE:
-                reason = "low_disk"
+            else:
+                available = min(available, self.check_sampling_space())
+                if available < DETAIL_RESERVE:
+                    reason = "low_disk"
             if reason:
                 connection.execute("ROLLBACK TO raw_batch")
             connection.execute("RELEASE raw_batch")
         record_accounting(connection, rows, self.raw_budget_bytes, reason)
+        return StorageDecision(reason, available, allocated - free)
 
     def _record_detail(self, connection, rows):
         # Additive v2 extension, created only when there is configuration evidence.
