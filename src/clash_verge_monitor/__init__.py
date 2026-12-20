@@ -1,3 +1,3 @@
 """Clash Verge Monitor for Mihomo-compatible cores."""
 
-__version__ = "0.3.6"
+__version__ = "0.3.7"

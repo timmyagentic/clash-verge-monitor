@@ -113,7 +113,7 @@ PYTHONPATH=src python scripts/verify_live_meter.py --database data/qa/new-live.s
 - `detail_omissions` 按本地日期和原因汇总省略条数及字节，旧库只保留原有口径。`summary_only_bytes` 仅表示已进入汇总的流量，不能补回连接级证据。暂停采样的时间不计入有效覆盖。采样器启动或写入时检查本地剩余量，其他程序的并发写入仍可能造成空间不足。
 - 网页按账本最近记录的保留天数只读预览，旧库没有轮转记录时按 14 天预览。CLI retention 支持 TOML，maintenance 可用指定日期。预览在首尾各抽至多 128 条不重复的行，给出文本规模估算，未计索引和页开销。若需按表和索引统计，可显式运行 accounting --breakdown，可能遍历大库。手动删除和压缩仍需明确 --apply，备份须置于新路径。按 [SQLite VACUUM 说明](https://www.sqlite.org/lang_vacuum.html#how_vacuum_works) 在任何压缩清理前保守要求预留两倍已分配空间。该检查无法保证执行过程中磁盘空间不被其他程序占用。
 
-## 候选版本的被动观测历史
+## 0.3.7 的被动观测历史
 
 采样器继续按原有节奏读取连接快照。采样、保存和查询都不会发起延迟或可用性测试。Agent 按需读取历史，选择对照范围并解释数据。旧版审计入口保留供显式调用。
 

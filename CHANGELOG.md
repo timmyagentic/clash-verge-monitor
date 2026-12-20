@@ -6,6 +6,8 @@ runtime.
 
 ## [Unreleased]
 
+## [0.3.7] - 2026-12-20
+
 ### Added
 
 - Read sampling periods and per-minute costs through `history` in the CLI,

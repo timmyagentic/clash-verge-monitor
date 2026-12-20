@@ -25,7 +25,7 @@ verified downloads, existing installations, Skill setup and background acceptanc
 
 ## Current release
 
-**v0.3.6 protects sampling resources.** Allow at least one second between
+**v0.3.7 records passive sampling history and limits process lookups.** Allow at least one second between
 samples. A controller response over 8 MiB is a failed sample. No partial
 snapshot becomes a new baseline.
 
@@ -65,7 +65,7 @@ Start with `capabilities`, then passive `health`. The Agent interprets coverage,
 bytes and process attribution from `accounting` and `explore`. Legacy `audit`
 and `evidence` remain available on explicit request.
 
-In this checkout, `history` reads saved sampling periods or runtime minutes.
+Since v0.3.7, `history` reads saved sampling periods or runtime minutes.
 It accepts a half-open interval with UTC offsets. Rows describe whole
 intersecting periods or minutes. Check coverage before interpreting missing
 detail. Queries never contact a controller or start a sampling job.
@@ -98,7 +98,7 @@ last recorded policy and offers a read-only estimate.
 
 ## Release status
 
-The stable release is [`v0.3.6`](https://github.com/timmyagentic/clash-verge-monitor/releases/tag/v0.3.6).
+The stable release is [`v0.3.7`](https://github.com/timmyagentic/clash-verge-monitor/releases/tag/v0.3.7).
 GitHub Release provides the wheel, source archive and SHA-256 checksums.
 Upgrades reuse the existing database path and service identity.
 [CI](https://github.com/timmyagentic/clash-verge-monitor/actions/workflows/ci.yml)
