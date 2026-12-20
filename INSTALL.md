@@ -6,7 +6,7 @@ installation includes the runtime, the current Agent's Skill and two background
 services. Python 3.11+ and a running, reachable Mihomo-compatible controller are
 required. Do not install or reconfigure a proxy client as an implicit side effect.
 
-Version 0.3.6 requires a finite interval of at least one second and a finite
+Version 0.3.7 requires a finite interval of at least one second and a finite
 backoff at least as long as the interval. If a legacy interval is smaller,
 report the conflict before upgrading. Preserve explicit detail budgets.
 An unset budget uses 4096 MiB. Check the ledger volume before switching.
@@ -54,9 +54,9 @@ the wheel alone does not install the Skill or the background services.
 For the current stable release, the files are under:
 
 ```text
-https://github.com/timmyagentic/clash-verge-monitor/releases/download/v0.3.6/
-clash_verge_monitor-0.3.6.tar.gz
-clash_verge_monitor-0.3.6-py3-none-any.whl
+https://github.com/timmyagentic/clash-verge-monitor/releases/download/v0.3.7/
+clash_verge_monitor-0.3.7.tar.gz
+clash_verge_monitor-0.3.7-py3-none-any.whl
 SHA256SUMS
 ```
 
