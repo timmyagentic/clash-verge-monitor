@@ -75,6 +75,7 @@ def build_launchd_plist(
         "KeepAlive": True,
         "StandardOutPath": stdout_path,
         "StandardErrorPath": stderr_path,
+        "EnvironmentVariables": {"CVM_SERVICE_LOG": str(stderr_path)},
     }
     return plistlib.dumps(payload, sort_keys=False)
 

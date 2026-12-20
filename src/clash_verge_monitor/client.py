@@ -157,12 +157,12 @@ class MihomoClient:
         connection = connection_cls(host, port=port, timeout=self.config.timeout)
         return self._request(connection, request_path, headers)
 
-    @staticmethod
-    def _request(connection: http.client.HTTPConnection, path: str, headers: dict[str, str]) -> Any:
+    def _request(self, connection: http.client.HTTPConnection, path: str, headers: dict[str, str]) -> Any:
         with closing(connection):
             connection.request("GET", path, headers=headers)
             with closing(connection.getresponse()) as response:
                 payload = read_response(response)
+        self.last_response_bytes = len(payload)
         return json.loads(payload.decode("utf-8"))
 
     def version(self) -> Any:

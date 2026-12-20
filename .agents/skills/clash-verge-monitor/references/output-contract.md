@@ -126,7 +126,7 @@ cases from the current retained database. Case IDs are not persisted snapshots.
 
 ## HTTP parity
 
-`/api/capabilities`, `/api/explore`, `/api/audit`, `/api/evidence` use the same
+`/api/capabilities`, `/api/explore`, `/api/audit`, `/api/evidence`, `/api/accounting` and `/api/history` use the same
 schema-version-1 envelope as CLI, including warnings/errors/runtime. This replaces
 the pre-contract raw `/api/explore` and `/api/evidence` response: clients must now
 read their payload under `data`. HTML dashboard and CSV export are unchanged.
@@ -164,3 +164,38 @@ ControllerResponseError means an incomplete or oversized response was rejected.
 ### Passive health
 
 Default `health` uses local heartbeat, database and launchd evidence only. An unchecked controller reports `checked=false`, `reachable=null` and `target=null`; `attribution_ready=null` means no live assessment. A healthy local sampler does not prove end-to-end availability. The explicit `health --check-controller` uses only /version and /connections. `--no-controller-check` remains accepted. The Skill passes the negative flag to older installed runtimes by default.
+
+## Passive history
+
+Discover `history` in `read_only_commands` before use. CLI, Skill and
+`/api/history` accept `section=periods|metrics`, offset timestamps
+`start` and `end` for [start, end), `limit` (1–500, default 100) and
+`offset` (0–1000000). Follow `next_offset` while non-null. Results are live
+pages of whole intersecting records, so totals can extend outside the window.
+Older databases return `history_available=false` and a warning. A missing
+row or field leaves that measurement unknown.
+
+- Periods cover runs of `full`, `summary_only`, `paused`, `storage_blocked`,
+  `sample_failed` or `response_rejected` attempts. A `gap` marks an interval
+  between incomparable samples. Only `start_at` and `last_at` bound observed
+  attempts. `end_at` is the next known transition and can stay null after
+  restart. `run` changes with the sampler. A full-mode attempt alone cannot
+  prove interval coverage. Use `accounting` to check coverage.
+- Omitted rows and bytes count known increments retained in rollups only.
+  `max_used_bytes` can include attempted detail before a budget rollback.
+  Blocked writes are buffered by reason until recovery. After 60 ranges,
+  further changes merge into the last range as `mixed_storage_gap`. A crash
+  can lose unsaved ranges.
+- Metrics are grouped by UTC epoch minute (seconds) and run. Values ending
+  in `_us` are summed microseconds unless prefixed with `peak_`, which
+  gives the slowest individual observation for each phase. `cycle_us` includes controller reads,
+  lookup, computation, writes and raw rotation. `acquire_us` is included in
+  `write_us`. CPU time and process-lifetime peak RSS describe the sampler.
+  `peak_*` and `min_*` are extrema. `cycles`, `failed_writes`, `lookup_runs`,
+  `lookup_skipped` and `response_bytes` are counts or sums when observed.
+  Full-cycle metrics flush on the next commit. Up to 60 unsaved minute
+  buckets fit in memory, with dropped cycles reported as `discarded_cycles`.
+  The final unflushed cycle can be lost at shutdown.
+- Sampler retention is 30 days for minute costs and 90 days since the last
+  observation for closed or abandoned periods, pruned on the first write
+  each local day. History queries do not create tables or contact a controller.

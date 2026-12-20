@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import argparse
+import logging
 import os
 import sys
 import time
@@ -41,6 +42,8 @@ from .service import (
 )
 from .status import build_status, format_status
 from .store import LedgerStore
+from .service_log import service_log
+from .runtime_history import RuntimeHistory
 from .web import serve_dashboard
 
 
@@ -145,17 +148,19 @@ def _run_locked(args: argparse.Namespace) -> int:
     profile = Profile(Path(args.profile).expanduser()) if args.profile else None
     budget = args.raw_budget_mib
     # Do not let launchd repeatedly restart a sampler that cannot open its ledger.
-    warned = False
+    history = RuntimeHistory()
     while True:
         try:
             store = LedgerStore(args.database, raw_budget_bytes=None if budget is None else budget * 1024**2)
             break
-        except StoragePaused:
-            if not warned:
-                print("Sampling paused until disk space recovers", file=sys.stderr, flush=True)
-                warned = True
+        except StoragePaused as exc:
+            if not history.pending:
+                logging.getLogger("clash_verge_monitor").warning("Sampling paused until disk space recovers")
+            history.missed(datetime.now().astimezone(),
+                           "critical_disk" if exc.available is not None else "space_unknown", exc.available)
             time.sleep(args.max_backoff)
     sampler = Sampler(
+        history=history,
         raw_days=args.raw_days,
         profile=profile,
         client=client,
@@ -163,10 +168,11 @@ def _run_locked(args: argparse.Namespace) -> int:
         interval=args.interval,
         max_backoff=args.max_backoff,
     )
-    print(f"writing to {Path(args.database)}")
-    print(f"polling {args.controller} every {args.interval:g}s")
+    if not getattr(args, "managed", False):
+        print(f"writing to {Path(args.database)}")
+        print(f"polling {args.controller} every {args.interval:g}s")
     try:
-        sampler.run_forever()
+        sampler.run_forever(error_writer=logging.getLogger("clash_verge_monitor").warning if getattr(args, "managed", False) else None)
     except KeyboardInterrupt:
         print("\nstopped")
     return 0
@@ -369,7 +375,8 @@ def command_maintenance(args: argparse.Namespace) -> int:
 
 def command_web(args: argparse.Namespace) -> int:
     store = LedgerStore(args.database, read_only=True)
-    print(f"serving http://{args.host}:{args.port}/")
+    if not getattr(args, "managed", False):
+        print(f"serving http://{args.host}:{args.port}/")
     serve_dashboard(store, args.host, args.port)
     return 0
 
@@ -642,6 +649,17 @@ def build_parser() -> argparse.ArgumentParser:
     uninstall_service.add_argument("--keep-plist", action="store_true")
     uninstall_service.set_defaults(func=command_uninstall_service)
 
+    history = subparsers.add_parser("history", help="Read sampling periods or runtime minute totals")
+    add_database_arg(history)
+    add_json_arg(history)
+    history.add_argument("--section", choices=("periods", "metrics"), default="periods")
+    history.add_argument("--start", required=True)
+    history.add_argument("--end", required=True)
+    history.add_argument("--limit", type=int, default=100)
+    history.add_argument("--offset", type=int, default=0)
+    history.set_defaults(func=lambda a: command_query(a, "history", section=a.section,
+                         start=a.start, end=a.end, limit=a.limit, offset=a.offset))
+
     accounting_parser = subparsers.add_parser("accounting", help="Compare core, recorded and unknown bytes; inspect storage")
     add_database_arg(accounting_parser)
     add_json_arg(accounting_parser)
@@ -679,6 +697,17 @@ def build_parser() -> argparse.ArgumentParser:
 def main(argv: list[str] | None = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
+    if args.command in ("run", "web") and os.environ.get("CVM_SERVICE_LOG"):
+        args.managed = True
+        with service_log(os.environ["CVM_SERVICE_LOG"]) as log:
+            try:
+                if args.command == "run":
+                    validate_polling(args.interval, args.max_backoff)
+                log.info("%s started", args.command)
+                return int(args.func(args))
+            except Exception as exc:
+                log.error("%s stopped (%s)", args.command, type(exc).__name__)
+                return 1
     try:
         if args.command in ("run", "install-service"):
             validate_polling(args.interval, args.max_backoff)

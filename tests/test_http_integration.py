@@ -112,6 +112,8 @@ class DashboardHTTPTests(unittest.TestCase):
                     self.assertEqual(r.status, expected, url)
                 for url, operation, status in [
                     ('/api/capabilities', 'capabilities', 200),
+                    ('/api/history?start=2026-08-01T00:00Z&end=2026-08-02T00:00Z', 'history', 200),
+                    ('/api/history?section=metrics&start=invalid', 'history', 400),
                     ('/api/accounting?start=2026-08-01&end=2026-08-02', 'accounting', 200),
                     ('/api/accounting?start=2026-08-03&end=2026-08-02', 'accounting', 400),
                     ('/api/explore?start=2026-08-22&end=2026-08-22&process=App&offset=1&limit=2', 'explore', 200),

@@ -4,6 +4,7 @@ Legacy traffic is retained; a migration cannot fabricate historical coverage.
 All query methods support pre-v2 databases without migrating them.
 """
 
+import time
 from contextlib import closing
 from datetime import date, datetime, timedelta
 
@@ -83,14 +84,24 @@ class TelemetryStore:
         duration=0,
         core_delta=None,
         event=None,
+        history=None,
     ):
         self._require_writable()
         rows = list(deltas)
         ts = now.isoformat()
         minute = now.strftime("%Y-%m-%dT%H:%M")
         with closing(self.connect()) as c:
+            c.execute("PRAGMA busy_timeout=200")
             with c:
-                self._record_rows(c, rows)
+                start = time.monotonic()
+                try:
+                    c.execute("BEGIN IMMEDIATE")
+                finally:
+                    if history is not None:
+                        history.current["acquire_us"] = round((time.monotonic()-start)*1e6)
+                decision = self._record_rows(c, rows)
+                if history is not None:
+                    history.write(c, self.raw_budget_bytes, now, decision, error, rows)
                 previous = c.execute(
                     "SELECT status,identity FROM sampler_state WHERE id=1"
                 ).fetchone()
@@ -163,6 +174,9 @@ class TelemetryStore:
                             error or identity,
                         ),
                     )
+
+        if history is not None:
+            history.committed()
 
     def coverage(self, start, end, now=None):
         first, last = date.fromisoformat(start), date.fromisoformat(end)

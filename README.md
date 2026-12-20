@@ -61,13 +61,19 @@ The sampler reads existing Mihomo connections via `/connections`. It never runs 
 
 The primary machine interface is the bundled
 [Clash Verge Monitor Skill](.agents/skills/clash-verge-monitor/SKILL.md).
-Start with `capabilities`, then `health`, and use `explore` for filtered/paginated
-facts or `audit` → `evidence` for deterministic investigations. All these commands
-emit JSON; byte fields, coverage, warnings, query and provenance travel together.
+Start with `capabilities`, then passive `health`. The Agent interprets coverage,
+bytes and process attribution from `accounting` and `explore`. Legacy `audit`
+and `evidence` remain available on explicit request.
+
+In this checkout, `history` reads saved sampling periods or runtime minutes.
+It accepts a half-open interval with UTC offsets. Rows describe whole
+intersecting periods or minutes. Check coverage before interpreting missing
+detail. Queries never contact a controller or start a sampling job.
 
 ```bash
 python3 .agents/skills/clash-verge-monitor/scripts/monitor.py capabilities
 python3 .agents/skills/clash-verge-monitor/scripts/monitor.py explore --runtime-source . --database /path/to/ledger.sqlite --start 2026-08-22 --end 2026-08-22 --route proxy --limit 50
+python3 .agents/skills/clash-verge-monitor/scripts/monitor.py history --runtime-source . --database /path/to/ledger.sqlite --start 2026-08-22T00:00Z --end 2026-08-23T00:00Z --section periods
 ```
 
 Installed runtime selection is explicit in the result. New source does not imply

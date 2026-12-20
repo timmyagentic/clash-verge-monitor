@@ -5,6 +5,7 @@ from contextlib import closing
 from datetime import date
 import shutil
 import sqlite3
+from typing import NamedTuple
 
 
 DEFAULT_RAW_DAYS = 14
@@ -13,8 +14,18 @@ DETAIL_RESERVE = 4 * 1024**3
 CRITICAL_RESERVE = 1024**3
 
 
+class StorageDecision(NamedTuple):
+    reason: str | None
+    available: int
+    used: int
+
+
 class StoragePaused(OSError):
     """Do not attempt even a heartbeat on a critically low volume."""
+
+    def __init__(self, available: int | None):
+        self.available = available
+        super().__init__("Ledger volume space unknown or below critical reserve")
 
 
 def available_space(directory) -> int | None:

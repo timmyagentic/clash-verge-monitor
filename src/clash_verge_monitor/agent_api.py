@@ -12,10 +12,11 @@ from .audit import POLICY_VERSION, audit_traffic, build_evidence, find_case
 from .contracts import envelope, warning_item
 from .explore import explore
 from .store import LedgerStore
+from .runtime_history import history
 from .telemetry import SCHEMA_VERSION as DATABASE_SCHEMA_VERSION
 
 
-READ_COMMANDS = ["capabilities", "health", "audit", "evidence", "explore", "accounting"]
+READ_COMMANDS = ["capabilities", "health", "audit", "evidence", "explore", "accounting", "history"]
 
 
 def capabilities() -> dict[str, Any]:
@@ -36,7 +37,7 @@ def capabilities() -> dict[str, Any]:
                        "detail_reserve_bytes": DETAIL_RESERVE, "critical_reserve_bytes": CRITICAL_RESERVE},
             "coverage_states": ["complete", "partial", "unknown"],
             "data_states": ["unobserved", "indeterminate_zero", "observed_zero", "observed_nonzero"],
-            "http_endpoints": ["/api/capabilities", "/api/accounting", "/api/explore", "/api/audit", "/api/evidence"],
+            "http_endpoints": ["/api/capabilities", "/api/accounting", "/api/history", "/api/explore", "/api/audit", "/api/evidence"],
             "pagination": "limit/offset; new requests read live data, not a stable pagination snapshot",
             "date_semantics": "Inclusive dates in the recorded local calendar; timestamps retain UTC offsets.",
         },
@@ -81,6 +82,10 @@ def query_response(operation: str, store: LedgerStore, **query: Any) -> dict[str
                 "retained_detail_incomplete",
                 "Some detail has been removed; totals describe retained detail only.",
             ))
+    elif operation == "history":
+        data = history(store, **query)
+        if not data["history_available"]:
+            warnings.append(warning_item("history_unavailable", "No sampling history recorded in this database."))
     elif operation == "accounting":
         data = store.accounting(query["start"], query["end"])
         if query.get("breakdown"):

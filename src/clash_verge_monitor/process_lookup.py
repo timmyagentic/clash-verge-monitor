@@ -109,16 +109,14 @@ def parse_lsof_socket_owners(output: str) -> list[SocketOwner]:
 class ProcessTable:
     def __init__(self, owners: list[SocketOwner] | None = None) -> None:
         self.owners = list(owners or [])
+        self.by_port: dict[tuple[str, int], list[SocketOwner]] = {}
+        for owner in self.owners:
+            if not _is_proxy_core(owner.process):
+                self.by_port.setdefault((owner.protocol, owner.local_port), []).append(owner)
 
     def lookup(self, source_ip: str, source_port: int, network: str) -> str | None:
         protocol = network.strip().lower()
-        candidates = [
-            owner
-            for owner in self.owners
-            if owner.protocol == protocol
-            and owner.local_port == source_port
-            and not _is_proxy_core(owner.process)
-        ]
+        candidates = self.by_port.get((protocol, source_port), [])
         if not candidates:
             return None
 

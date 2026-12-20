@@ -63,6 +63,7 @@ class ServiceTests(unittest.TestCase):
         self.assertEqual(plist["WorkingDirectory"], "/tmp/project")
         self.assertEqual(plist["StandardOutPath"], "/tmp/project/data/ledger.out.log")
         self.assertEqual(plist["StandardErrorPath"], "/tmp/project/data/ledger.err.log")
+        self.assertEqual(plist["EnvironmentVariables"]["CVM_SERVICE_LOG"], plist["StandardErrorPath"])
         self.assertEqual(
             plist["ProgramArguments"],
             [

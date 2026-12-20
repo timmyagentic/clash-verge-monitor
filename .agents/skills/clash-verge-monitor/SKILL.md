@@ -5,7 +5,7 @@ description: Audit and operate the local Clash Verge/Mihomo traffic ledger with 
 
 # Clash Verge Monitor
 
-Use the bundled scripts as the operational interface. Keep accounting and anomaly decisions in the deterministic Python runtime; use the host Agent only to choose the workflow, request confirmation, and explain evidence.
+Use the bundled scripts to retrieve passive evidence. The Agent chooses the comparison, interprets gaps, evaluates anomalies and explains uncertainty. Keep automatic sampling separate from analysis. Never change node selection, routing rules or controller settings.
 
 ## Resolve The Runtime
 
@@ -44,13 +44,20 @@ python3 scripts/bootstrap.py install --source <repo> --database <existing-ledger
 
 Bootstrap reuses existing legacy installation roots and service identities; if both roots exist, inspect them and select --app-root explicitly. Never move an existing database automatically. The stable runtime belongs under `~/Library/Application Support/clash-verge-monitor/`; LaunchAgents must not point into a mutable Skill cache or repository virtual environment.
 
-## Audit Traffic
+## Investigate Traffic
 
 1. Use passive `health` and report database readability and the latest saved heartbeat. Live controller reachability and live process attribution are unverified unless explicitly requested. Never add probes for a routine check, installation, dashboard visit or audit. Only when the user explicitly requests a live controller check, use `health --check-controller` with a supporting runtime. It reads the configured controller once. Never use a node delay endpoint or a third-party test URL.
-2. Run a 7-day audit against a 30-day requested baseline unless the user names another window.
-3. Read `verdict`, `coverage`, `summary`, and cases before drawing a conclusion.
-4. Inspect evidence for the highest-severity relevant case. Do not expand every raw row.
-5. Answer in the user's language with verdict, concrete byte evidence, baseline comparison, uncertainty, and the next safe check.
+2. Check `capabilities` for `history`. Read periods overlapping the requested window, then minute costs as needed. Use `accounting` for comparable bytes and coverage. Read `explore` with narrow filters and bounded pages.
+3. Distinguish summary-only totals, missing observation, rejected input and unknown ownership. Report evidence and limits separately from the Agent’s explanation. No data is insufficient evidence for zero traffic.
+
+```bash
+python3 scripts/monitor.py history --section periods --start 2026-08-22T00:00Z --end 2026-08-23T00:00Z
+python3 scripts/monitor.py history --section metrics --start 2026-08-22T01:00Z --end 2026-08-22T02:00Z
+```
+
+### Explicit legacy audit requests
+
+Use the following policy commands only if the user explicitly requests the built-in audit or a legacy case. Verify their output against retained evidence.
 
 ```bash
 python3 scripts/monitor.py audit --since 7 --baseline 30 --pretty
